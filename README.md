@@ -26,12 +26,8 @@
 
 </div>
 
-<!--
-  DEMO GIF PLACEHOLDER: record ~15 s of Claude Code working in Firefox through Vulpine
-  (tabs_create -> read_page -> click/type -> screenshot), save it as
-  assets/demo.gif and replace this comment with:
-  <p align="center"><img src="assets/demo.gif" alt="Claude Code driving Firefox" width="90%"></p>
--->
+<p align="center"><img src="assets/demo.gif" alt="Claude Code using Firefox through Vulpine: open Wikipedia in a private window, search, and extract a table" width="90%"></p>
+<p align="center"><sub>Real screenshots from one Vulpine session in a background private window.</sub></p>
 
 ## Why
 
