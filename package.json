@@ -1,6 +1,6 @@
 {
   "name": "vulpine-mcp",
-  "version": "0.1.45",
+  "version": "0.1.46",
   "description": "Let AI agents like Claude Code use your real, signed-in Firefox through a local MCP server and native-messaging bridge. No network port.",
   "license": "MIT",
   "author": "Matheus Sevaroli",

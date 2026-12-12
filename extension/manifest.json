@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Vulpine – AI agent bridge",
-  "version": "0.1.45",
+  "version": "0.1.46",
   "description": "Lets AI agents like Claude Code use this browser in a window of their own, through a local bridge. The toolbar button pauses them.",
   "browser_specific_settings": {
     "gecko": {
