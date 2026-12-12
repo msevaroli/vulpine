@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Vulpine settings</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 14px/1.45 system-ui, sans-serif; margin: 16px; max-width: 640px; }
+  h2 { font-size: 15px; margin: 18px 0 6px; }
+  p { margin: 4px 0 8px; color: GrayText; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 140px; font: 13px/1.4 ui-monospace, Consolas, monospace; }
+  select, button { font: inherit; padding: 3px 8px; }
+  .row { margin-top: 14px; display: flex; gap: 10px; align-items: center; }
+  #status { color: GrayText; }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<h2>Read-only sites</h2>
+<p>Claude may read these sites (outline, text, screenshots, downloads) but not click, type, press keys, fill forms, drag, upload files or run scripts there. One site per line; <code>example.com</code> also covers its subdomains. Lines starting with # are ignored.</p>
+<textarea id="sites" spellcheck="false" placeholder="# your bank, broker, crypto exchange…&#10;mybank.com&#10;broker.example"></textarea>
+
+<h2>javascript_exec</h2>
+<select id="js">
+  <option value="on">Allowed on every site</option>
+  <option value="localhost">Only on localhost, 127.0.0.1 and *.test / *.localhost</option>
+  <option value="off">Off everywhere</option>
+</select>
+
+<div class="row"><button id="save">Save</button><span id="status"></span></div>
+
+<h2>Activity log</h2>
+<p id="log">Every command Claude sends is logged, one JSON line each, by the native host (outside Firefox, so a page cannot turn it off). Typed text, form values and scripts are logged by length only.</p>
+<script src="options.js"></script>
+</body>
+</html>

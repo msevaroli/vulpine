@@ -1,0 +1,40 @@
+# Built add-on packages (signed .xpi files go to GitHub Releases, not the repo)
+dist/
+
+# Written by install.ps1 for this PC (absolute paths)
+host/bridge.bat
+host/firefox_claude_bridge.json
+
+# Built on first use from host/input.cs
+host/input.exe
+
+# Local logs: what the bridge did in your browser
+host/activity.jsonl
+host/activity.jsonl.old
+host/bridge.log
+host/bridge.log.old
+*.log
+
+# Saved recipes are steps for your own sites
+recipes/
+
+# Benchmark and live-check output
+test/bench-results/
+
+# Maintainer notes and research (not part of the project)
+docs/
+
+# addons.mozilla.org signing state and keys
+extension/.amo-upload-uuid
+.amo-api-key.json
+.web-extension-id
+web-ext-artifacts/
+
+node_modules/
+.claude/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Your own connector icon (optional; mcp/icon-vulpine.png is the default)
+mcp/icon.png

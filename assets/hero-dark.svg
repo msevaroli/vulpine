@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-label="Vulpine: let AI agents use your real Firefox">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#15110e"/><stop offset="1" stop-color="#1e1712"/></linearGradient>
+<linearGradient id="acc" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f59a3e"/><stop offset="1" stop-color="#d9541e"/></linearGradient>
+<pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.4" fill="#2b211a"/></pattern>
+</defs>
+<rect width="1280" height="420" rx="28" fill="url(#bg)"/>
+<rect width="1280" height="420" rx="28" fill="url(#dots)" opacity="0.9"/>
+<g transform="translate(68,60) scale(1.18)"><rect x="4" y="4" width="88" height="88" rx="22" fill="url(#acc)"/><path d="M16 16 L39 35 L57 35 L80 16 L79 50 L48 82 L17 50 Z" fill="#ffffff" stroke="#ffffff" stroke-width="3" stroke-linejoin="round"/><path d="M24 28 L36 38 L27 44 Z" fill="#c2410c" opacity="0.35"/><path d="M72 28 L60 38 L69 44 Z" fill="#c2410c" opacity="0.35"/><ellipse cx="37" cy="52" rx="4.2" ry="5" fill="#c2410c"/><ellipse cx="59" cy="52" rx="4.2" ry="5" fill="#c2410c"/><path d="M43 68 L53 68 L48 74 Z" fill="#c2410c" stroke="#c2410c" stroke-width="2" stroke-linejoin="round"/></g>
+<text x="208" y="128" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="68" font-weight="700" fill="#f7efe8" letter-spacing="-1">Vulpine</text>
+<text x="210" y="168" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="22" fill="#bcafa5">Let AI agents like Claude Code use your real, signed-in Firefox: in the background, with no network port.</text>
+<rect x="72.0" y="262" width="196" height="76" rx="16" fill="url(#acc)"/>
+<text x="170.0" y="295" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#ffffff">AI agent</text>
+<text x="170.0" y="319" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="14" fill="#fff1e6">e.g. Claude Code</text>
+<line x1="274.0" y1="300.0" x2="293.0" y2="300.0" stroke="#d9541e" stroke-width="2.5" stroke-dasharray="5 5"/>
+<path d="M291.0,294.0 L301.0,300.0 L291.0,306.0" fill="none" stroke="#d9541e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="287.5" y="248" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="13" fill="#f0a875">stdio</text>
+<rect x="307.0" y="262" width="196" height="76" rx="16" fill="#231b15" stroke="#4d3a2c" stroke-width="1.5"/>
+<text x="405.0" y="295" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#f7efe8">MCP server</text>
+<text x="405.0" y="319" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="14" fill="#bcafa5">mcp/server.js</text>
+<line x1="509.0" y1="300.0" x2="528.0" y2="300.0" stroke="#d9541e" stroke-width="2.5" stroke-dasharray="5 5"/>
+<path d="M526.0,294.0 L536.0,300.0 L526.0,306.0" fill="none" stroke="#d9541e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="522.5" y="248" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="13" fill="#f0a875">named pipe</text>
+<rect x="542.0" y="262" width="196" height="76" rx="16" fill="#231b15" stroke="#4d3a2c" stroke-width="1.5"/>
+<text x="640.0" y="295" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#f7efe8">Native host</text>
+<text x="640.0" y="319" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="14" fill="#bcafa5">host/bridge.js</text>
+<line x1="744.0" y1="300.0" x2="763.0" y2="300.0" stroke="#d9541e" stroke-width="2.5" stroke-dasharray="5 5"/>
+<path d="M761.0,294.0 L771.0,300.0 L761.0,306.0" fill="none" stroke="#d9541e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="757.5" y="248" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="13" fill="#f0a875">native msg</text>
+<rect x="777.0" y="262" width="196" height="76" rx="16" fill="#231b15" stroke="#4d3a2c" stroke-width="1.5"/>
+<text x="875.0" y="295" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#f7efe8">Vulpine add-on</text>
+<text x="875.0" y="319" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="14" fill="#bcafa5">extension/</text>
+<line x1="979.0" y1="300.0" x2="998.0" y2="300.0" stroke="#d9541e" stroke-width="2.5" stroke-dasharray="5 5"/>
+<path d="M996.0,294.0 L1006.0,300.0 L996.0,306.0" fill="none" stroke="#d9541e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="992.5" y="248" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="13" fill="#f0a875">WebExtension APIs</text>
+<rect x="1012.0" y="262" width="196" height="76" rx="16" fill="url(#acc)"/>
+<text x="1110.0" y="295" text-anchor="middle" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="20" font-weight="600" fill="#ffffff">Your Firefox</text>
+<text x="1110.0" y="319" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'Cascadia Code',Consolas,monospace" font-size="14" fill="#fff1e6">its own window</text>
+<text x="72" y="382" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" fill="#bcafa5">30 MCP tools · its own window and tab group · read-only sites · kill switch · activity log · Windows</text>
+</svg>

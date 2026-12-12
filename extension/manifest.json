@@ -1,0 +1,51 @@
+{
+  "manifest_version": 2,
+  "name": "Vulpine – AI agent bridge",
+  "version": "0.1.45",
+  "description": "Lets AI agents like Claude Code use this browser in a window of their own, through a local bridge. The toolbar button pauses them.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{b856c6db-0943-4813-b2c0-b8f6f853b8d9}",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": {
+        "required": [
+          "browsingActivity",
+          "websiteContent"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    "tabs",
+    "<all_urls>",
+    "history",
+    "nativeMessaging",
+    "storage",
+    "tabGroups",
+    "webRequest",
+    "webRequestBlocking",
+    "downloads",
+    "notifications"
+  ],
+  "background": {
+    "scripts": [
+      "background.js",
+      "capture.js",
+      "downloads.js",
+      "handover.js"
+    ],
+    "persistent": true
+  },
+  "options_ui": {
+    "page": "options.html",
+    "browser_style": false
+  },
+  "browser_action": {
+    "default_title": "Vulpine",
+    "default_icon": "icons/icon.svg"
+  },
+  "icons": {
+    "48": "icons/icon.svg",
+    "96": "icons/icon.svg"
+  }
+}
