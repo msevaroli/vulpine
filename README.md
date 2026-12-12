@@ -60,7 +60,7 @@ Run the command in a normal terminal. If it runs inside a sandboxed shell (some 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph CC["Claude Code"]
         S1["Session A"]
         S2["Session B"]
