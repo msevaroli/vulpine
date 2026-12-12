@@ -1,6 +1,6 @@
 # addons.mozilla.org listing
 
-Text to paste into the AMO developer hub when the add-on moves to the listed channel. Keep it in sync with the README.
+Listing text for addons.mozilla.org. `scripts\release.ps1 -Listed` sends it through AMO's API from `store/amo-metadata.json` (summary, description, category, links, license, reviewer notes); keep the two files in sync. Paste by hand in the developer hub only what the API doesn't take: the privacy policy and screenshots.
 
 ## Name
 
@@ -10,13 +10,9 @@ Vulpine – AI agent bridge
 
 Lets AI agents like Claude Code use your real Firefox, with your logins, in a window of their own while you keep working. Talks to a small local program over native messaging: no network port. Windows only.
 
-## Categories
+## Category
 
-Other
-
-## Tags
-
-automation, ai, developer tools, mcp
+Web Development
 
 ## Description
 

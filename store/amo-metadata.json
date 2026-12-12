@@ -1,0 +1,25 @@
+{
+  "slug": "vulpine",
+  "summary": {
+    "en-US": "Lets AI agents like Claude Code use your real Firefox, with your logins, in a window of their own while you keep working. Talks to a small local program over native messaging: no network port. Windows only."
+  },
+  "description": {
+    "en-US": "Vulpine connects Firefox to AI agents that run on your PC, such as Claude Code, through the Model Context Protocol (MCP). The agent can open tabs, read pages, click, type, fill forms, take screenshots, download files with your logins and hand a tab back to you for a CAPTCHA or a payment, all inside its own Firefox window that stays behind yours.\n\n<b>This add-on needs its local companion.</b> After installing it, run this once in PowerShell (Node.js 22+ required):\n\nnpx vulpine-mcp install\n\nThat registers a small native-messaging host and the MCP server for your user, with no admin rights. Source code and docs: https://github.com/msevaroli/vulpine\n\n<b>Built to stay out of your way</b>\n• The agent works in its own window and tab group, and its idle tabs are closed after 15 minutes. Your own tabs are never closed.\n• Its clicks and typing are built to work in a background window, so you keep your mouse and keyboard.\n• Page dialogs in the agent's tabs never freeze it.\n\n<b>You stay in control</b>\n• The toolbar button pauses the agent completely (the badge shows ON or OFF).\n• The options page lists sites where the agent may only read, and decides where it may run scripts: everywhere, only on local development sites, or nowhere.\n• Password fields are refused, and their values are hidden from page reads.\n• Every command is written to a local activity log outside Firefox.\n\n<b>Private by design</b>\n• No network port: Firefox starts the companion itself, and agents authenticate to it with a per-user secret.\n• No telemetry and no servers of its own. Page data goes only to the agent you run on your PC. What that agent does with it is up to the agent (Claude Code sends it to Anthropic as part of your conversation). Privacy policy: https://github.com/msevaroli/vulpine/blob/main/PRIVACY.md\n\n<b>Requirements:</b> Windows 10 or 11, Firefox 128+, Node.js 22+, and an MCP client such as Claude Code.\n\nNot affiliated with Anthropic or Mozilla."
+  },
+  "categories": [
+    "web-development"
+  ],
+  "homepage": {
+    "en-US": "https://github.com/msevaroli/vulpine"
+  },
+  "support_url": {
+    "en-US": "https://github.com/msevaroli/vulpine/issues"
+  },
+  "version": {
+    "license": "MIT",
+    "release_notes": {
+      "en-US": "First public version of Vulpine (formerly a private add-on)."
+    },
+    "approval_notes": "Vulpine is the client half of a local automation bridge for AI agents. It does nothing without its native-messaging host (firefox_claude_bridge), which the user installs with \"npx vulpine-mcp install\". The full source of the host and the MCP server is at https://github.com/msevaroli/vulpine and in the npm package vulpine-mcp.\n\nWhy each permission is needed:\n- <all_urls>, tabs: read and operate the pages the agent works on (content scripts are injected only when a tool runs).\n- nativeMessaging: the only channel to the local host.\n- history: the history_search tool, called only when the user asks the agent about their history.\n- webRequest, webRequestBlocking: the per-tab network log of the agent's own tabs, and cancelling file downloads in the agent's tabs so no Save dialog opens on the user's screen (the host saves the file instead).\n- downloads: taking downloads that a click starts in the agent's tabs out of Firefox's download manager.\n- tabGroups: keeping the agent's tabs in their own group.\n- storage: the user's settings (read-only sites, script switch).\n- notifications: telling the user when the agent hands them a tab (CAPTCHA, 2FA, payment).\n\nNo code is minified or generated; the files in the package are the source. data_collection_permissions declares browsingActivity and websiteContent because page content and addresses are passed to the user's local AI agent.\n\nTo test: on Windows with Node.js 22+, run \"npx vulpine-mcp install --skip-allow\", start Claude Code (or any MCP client pointed at the registered \"firefox\" server) and ask it to list the open tabs. The toolbar badge shows ON once the host is connected."
+  }
+}

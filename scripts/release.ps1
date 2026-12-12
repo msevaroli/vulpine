@@ -15,6 +15,8 @@
 #   scripts\release.ps1              bump, check, sign, install
 #   scripts\release.ps1 -NoBump      sign the current version again (after a failed run)
 #   scripts\release.ps1 -SkipSign    bump nothing, only check and build the zip
+#   scripts\release.ps1 -Listed      submit to the public (listed) channel on addons.mozilla.org, with the
+#                                    listing text from store\amo-metadata.json; Mozilla may review it by hand
 #   scripts\release.ps1 -Resume      upload nothing: ask Mozilla whether the current version is approved
 #                                    and, if so, download the signed .xpi and install it (after
 #                                    "Approval: timeout exceeded"; -NoBump would upload the same version
@@ -26,6 +28,7 @@ param(
   [switch]$SkipSign,
   [switch]$Resume,
   [switch]$NoInstall,
+  [switch]$Listed,
   [int]$WaitMinutes = 30
 )
 $ErrorActionPreference = 'Stop'
@@ -125,7 +128,8 @@ $started = Get-Date
 $env:WEB_EXT_API_KEY = $cred.issuer
 $env:WEB_EXT_API_SECRET = $cred.secret
 try {
-  & npx --yes $webExt sign --source-dir $ext --artifacts-dir $dist --channel unlisted --approval-timeout ($WaitMinutes * 60000)
+  $channelArgs = if ($Listed) { @('--channel', 'listed', '--amo-metadata', (Join-Path $root 'store\amo-metadata.json')) } else { @('--channel', 'unlisted') }
+  & npx --yes $webExt sign --source-dir $ext --artifacts-dir $dist @channelArgs --approval-timeout ($WaitMinutes * 60000)
   $code = $LASTEXITCODE
 } finally {
   Remove-Item Env:WEB_EXT_API_KEY, Env:WEB_EXT_API_SECRET -ErrorAction SilentlyContinue
