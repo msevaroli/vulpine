@@ -19,6 +19,8 @@
 
 **Your AI agent gets your real Firefox, with your logins, in a window of its own, while you keep working in yours.**
 
+Vulpine is a **Firefox MCP server**: a Firefox add-on plus a local [Model Context Protocol](https://modelcontextprotocol.io/) server, for Claude Code and other MCP clients.
+
 <a href="#quick-start"><img src="assets/btn-quickstart.svg" alt="Quick start" height="40"></a>&nbsp;
 <a href="#tools"><img src="assets/btn-tools.svg" alt="Tools" height="40"></a>&nbsp;
 <a href="#security-and-privacy"><img src="assets/btn-security.svg" alt="Security" height="40"></a>&nbsp;
@@ -40,6 +42,18 @@ Vulpine takes another route:
 - **You stay in control.** A toolbar kill switch, a list of sites Claude may only read, a switch for `javascript_exec`, and a log of every command written outside Firefox.
 - **No third-party code.** The add-on, the native host and the MCP server are plain JavaScript with no npm dependencies.
 
+## Compared with other browser tools
+
+| | Browser | Your logins and cookies | How the agent connects |
+|---|---|---|---|
+| **Vulpine** | Firefox, your everyday profile, in a window of its own | Yes | Native messaging and a named pipe; no network port |
+| Playwright MCP | Starts its own browser (Chromium, Firefox or WebKit) | Not by default: a fresh profile | Drives the browser it launched |
+| Chrome DevTools MCP | Chrome | Not by default: its own profile | Chrome DevTools Protocol |
+| Claude in Chrome | Chrome | Yes | Chrome extension, Claude apps only |
+| Browser MCP and similar extensions | Mostly Chrome | Yes | A localhost WebSocket or HTTP port |
+
+Pick Vulpine if you live in Firefox and want the agent to work with your real sessions without taking over your screen. For clean, repeatable test runs, a launched browser like Playwright's is the better fit.
+
 ## Quick start
 
 1. **Install the add-on** from [addons.mozilla.org](https://addons.mozilla.org/firefox/addon/vulpine/), or drag the signed `.xpi` from the [latest release](https://github.com/msevaroli/vulpine/releases/latest) into Firefox.
@@ -50,6 +64,12 @@ Vulpine takes another route:
    ```
 
 3. **Start a new Claude Code session** (open sessions don't load new MCP servers) and ask *"list my Firefox tabs"*. The toolbar badge shows **ON** once everything is connected.
+
+**Other MCP clients** (Cursor, VS Code, Codex, Windsurf…): after step 2, add a stdio server that runs `npx vulpine-mcp serve`. For example, in an `mcp.json`:
+
+```json
+{ "mcpServers": { "firefox": { "command": "npx", "args": ["-y", "vulpine-mcp", "serve"] } } }
+```
 
 Run the command in a normal terminal. If it runs inside a sandboxed shell (some AI tool shells are), its registry entry can land where Firefox can't see it. See [Troubleshooting](#troubleshooting).
 

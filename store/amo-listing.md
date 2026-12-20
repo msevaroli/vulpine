@@ -8,7 +8,7 @@ Vulpine – AI agent bridge
 
 ## Summary (max 250 characters)
 
-Lets AI agents like Claude Code use your real Firefox, with your logins, in a window of their own while you keep working. Talks to a small local program over native messaging: no network port. Windows only.
+Firefox MCP server for AI agents like Claude Code: they use your real Firefox, with your logins, in a window of their own while you keep working. Talks to a small local program over native messaging: no network port. Windows only.
 
 ## Category
 

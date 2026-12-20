@@ -1,7 +1,8 @@
 {
   "name": "vulpine-mcp",
   "version": "0.1.47",
-  "description": "Let AI agents like Claude Code use your real, signed-in Firefox through a local MCP server and native-messaging bridge. No network port.",
+  "mcpName": "io.github.msevaroli/vulpine",
+  "description": "Firefox MCP server: let AI agents like Claude Code use your real, signed-in Firefox in the background. Add-on + native messaging, no network port.",
   "license": "MIT",
   "author": "Matheus Sevaroli",
   "homepage": "https://github.com/msevaroli/vulpine#readme",
@@ -38,11 +39,18 @@
   },
   "keywords": [
     "mcp",
+    "mcp-server",
     "model-context-protocol",
     "firefox",
+    "firefox-mcp",
+    "firefox-extension",
     "browser-automation",
+    "browser-agent",
+    "web-automation",
     "claude-code",
     "ai-agent",
-    "native-messaging"
+    "llm",
+    "native-messaging",
+    "playwright-alternative"
   ]
 }

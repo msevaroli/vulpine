@@ -5,7 +5,7 @@
 #  3. has addons.mozilla.org sign it as a private (unlisted) version and downloads
 #     the signed .xpi into dist\
 #  4. opens the .xpi in Firefox, which asks you to confirm the update
-#  package.json gets the same version (publish it with "npm publish" afterwards).
+#  package.json and server.json get the same version (then "npm publish", and "mcp-publisher publish" for the MCP Registry).
 #
 # Needs an addons.mozilla.org API key in %USERPROFILE%\.amo-api-key.json:
 #   { "issuer": "user:12345:67", "secret": "..." }
@@ -72,6 +72,12 @@ if ($new -ne $old) {
     $pkg = [IO.File]::ReadAllText($pkgPath)
     $pkg = ([regex]'"version":\s*"[^"]+"').Replace($pkg, '"version": "' + $new + '"', 1)
     [IO.File]::WriteAllText($pkgPath, $pkg, (New-Object System.Text.UTF8Encoding $false))
+  }
+  # server.json (the MCP Registry entry) too: its own version and the npm package's
+  $srvPath = Join-Path $root 'server.json'
+  if (Test-Path $srvPath) {
+    $srv = ([regex]'"version":\s*"[^"]+"').Replace([IO.File]::ReadAllText($srvPath), '"version": "' + $new + '"')
+    [IO.File]::WriteAllText($srvPath, $srv, (New-Object System.Text.UTF8Encoding $false))
   }
   Write-Host "Version $old -> $new"
 } else {

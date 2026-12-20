@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.msevaroli/vulpine",
+  "title": "Vulpine (Firefox)",
+  "description": "Firefox MCP server: AI agents use your real, signed-in Firefox in the background. No network port.",
+  "websiteUrl": "https://github.com/msevaroli/vulpine",
+  "repository": {
+    "url": "https://github.com/msevaroli/vulpine",
+    "source": "github"
+  },
+  "version": "0.1.47",
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "vulpine-mcp",
+      "version": "0.1.47",
+      "runtimeHint": "npx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "serve"
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

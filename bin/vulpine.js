@@ -4,6 +4,7 @@
 //
 //   npx vulpine-mcp install [--allow-read-only | --skip-allow] [--skip-mcp]
 //   npx vulpine-mcp uninstall
+//   npx vulpine-mcp serve        (the MCP server on stdio, for MCP clients)
 //
 // install copies the native host and the MCP server to %LOCALAPPDATA%\Vulpine\app
 // (npx's own cache can be cleared at any time), registers the native host for
@@ -130,8 +131,22 @@ function uninstall() {
   console.log('Remove the add-on itself in about:addons.');
 }
 
+// serve: the MCP server itself over stdio, for MCP clients that start servers
+// from a registry entry (`npx vulpine-mcp serve`). It runs the copy that
+// `install` put in APP (same version as the native host) when there is one.
+// Nothing but the MCP protocol may go to stdout here.
+function serve() {
+  const installed = path.join(APP, 'mcp', 'server.js');
+  const server = fs.existsSync(installed) ? installed : path.join(PKG, 'mcp', 'server.js');
+  if (process.platform === 'win32' && !regValue()) {
+    console.error('vulpine: the native host is not registered yet; run "npx vulpine-mcp install" once, and install the Vulpine add-on in Firefox.');
+  }
+  require(server);
+}
+
 if (cmd === 'install') install().catch(e => fail(e.message));
 else if (cmd === 'uninstall') uninstall();
+else if (cmd === 'serve') serve();
 else {
   console.log(`Vulpine: lets AI agents like Claude Code use your real Firefox.
 
@@ -140,6 +155,7 @@ else {
       --skip-allow             don't ask about the allowlist
       --skip-mcp               only register the native host
   npx vulpine-mcp uninstall    undo it (the add-on stays; remove it in about:addons)
+  npx vulpine-mcp serve        run the MCP server on stdio (what MCP clients start)
 
 ${REPO}`);
 }
