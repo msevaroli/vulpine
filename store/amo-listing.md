@@ -1,6 +1,6 @@
 # addons.mozilla.org listing
 
-Listing text for addons.mozilla.org. `scripts\release.ps1 -Listed` sends it through AMO's API from `store/amo-metadata.json` (summary, description, category, links, license, reviewer notes); keep the two files in sync. Paste by hand in the developer hub only what the API doesn't take: the privacy policy and screenshots.
+Listing text for addons.mozilla.org. `scripts\release.ps1 -Listed` sends it through AMO's API from `store/amo-metadata.json` (summary, description, category, links, license, reviewer notes); keep the two files in sync. Paste the privacy policy by hand in the developer hub. The icon (`store/icon-128.png`, rendered from `extension/icons/icon.svg`: AMO does not use SVG manifest icons) and the screenshots (`store/screenshots/1-4.png`, 1280x800) were uploaded through the API (`PATCH .../addon/vulpine/` with `icon`, `POST .../previews/` with `image` and `position`, then a `caption` PATCH per preview) on 2026-12-19.
 
 ## Name
 
@@ -47,6 +47,13 @@ That registers a small native-messaging host and the MCP server for your user, w
 **Requirements:** Windows 10 or 11, Firefox 128+, Node.js 22+, and an MCP client such as Claude Code.
 
 Not affiliated with Anthropic or Mozilla.
+
+## Screenshot captions
+
+1. Works in its own window, behind yours: you keep using Firefox while the agent browses.
+2. Clicks and types in the background, without taking your mouse or keyboard.
+3. Reads pages as text, outlines and JSON: extract turns tables into structured rows.
+4. You stay in control: read-only sites, a switch for scripts, a toolbar kill switch and a local activity log.
 
 ## Privacy policy
 
