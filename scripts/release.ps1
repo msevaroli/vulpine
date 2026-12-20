@@ -2,8 +2,9 @@
 #  1. raises the patch version in extension\manifest.json (0.1.1 -> 0.1.2),
 #     or sets -Version x.y.z, or keeps it with -NoBump
 #  2. checks the add-on with Mozilla's linter and rebuilds dist\vulpine.zip
-#  3. has addons.mozilla.org sign it as a private (unlisted) version and downloads
-#     the signed .xpi into dist\
+#  3. submits it to the public listing on addons.mozilla.org (with the listing text from
+#     store\amo-metadata.json), waits for Mozilla's approval and downloads the signed .xpi
+#     into dist\ (-Unlisted signs a private version instead, which AMO users never get)
 #  4. opens the .xpi in Firefox, which asks you to confirm the update
 #  package.json and server.json get the same version (then "npm publish", and "mcp-publisher publish" for the MCP Registry).
 #
@@ -12,11 +13,12 @@
 # Create it at https://addons.mozilla.org/en-US/developers/addon/api/key/ and keep it
 # private: it can publish add-ons under your account.
 #
-#   scripts\release.ps1              bump, check, sign, install
+#   scripts\release.ps1              bump, check, submit to the public listing, install
+#   scripts\release.ps1 -Notes "..."  release notes shown on AMO (default: a link to the GitHub release)
+#   scripts\release.ps1 -Unlisted    sign a private (unlisted) version instead: only for direct .xpi installs
+#                                    (the public listing is the default from 0.1.49 on; -Listed is still accepted)
 #   scripts\release.ps1 -NoBump      sign the current version again (after a failed run)
 #   scripts\release.ps1 -SkipSign    bump nothing, only check and build the zip
-#   scripts\release.ps1 -Listed      submit to the public (listed) channel on addons.mozilla.org, with the
-#                                    listing text from store\amo-metadata.json; Mozilla may review it by hand
 #   scripts\release.ps1 -Resume      upload nothing: ask Mozilla whether the current version is approved
 #                                    and, if so, download the signed .xpi and install it (after
 #                                    "Approval: timeout exceeded"; -NoBump would upload the same version
@@ -28,7 +30,9 @@ param(
   [switch]$SkipSign,
   [switch]$Resume,
   [switch]$NoInstall,
-  [switch]$Listed,
+  [switch]$Listed,     # the default now; kept so old commands still work
+  [switch]$Unlisted,
+  [string]$Notes,
   [int]$WaitMinutes = 30
 )
 $ErrorActionPreference = 'Stop'
@@ -59,6 +63,7 @@ $text = [IO.File]::ReadAllText($manifestPath)
 $m = [regex]::Match($text, '"version":\s*"(\d+)\.(\d+)\.(\d+)"')
 if (-not $m.Success) { throw "No x.y.z version found in $manifestPath" }
 $old = '{0}.{1}.{2}' -f $m.Groups[1].Value, $m.Groups[2].Value, $m.Groups[3].Value
+if ($Listed -and $Unlisted) { throw 'Pass -Listed or -Unlisted, not both.' }
 if ($Resume -and $Version) { throw '-Resume works on the version in the manifest; do not pass -Version with it.' }
 if ($Version) { $new = $Version }
 elseif ($NoBump -or $SkipSign -or $Resume) { $new = $old }
@@ -134,7 +139,16 @@ $started = Get-Date
 $env:WEB_EXT_API_KEY = $cred.issuer
 $env:WEB_EXT_API_SECRET = $cred.secret
 try {
-  $channelArgs = if ($Listed) { @('--channel', 'listed', '--amo-metadata', (Join-Path $root 'store\amo-metadata.json')) } else { @('--channel', 'unlisted') }
+  if ($Unlisted) { $channelArgs = @('--channel', 'unlisted') }
+  else {
+    # the listing text, plus this version's release notes, in a copy under dist\ (git-ignored)
+    $meta = [IO.File]::ReadAllText((Join-Path $root 'store\amo-metadata.json')) | ConvertFrom-Json
+    $text = if ($Notes) { $Notes } else { "Changes: https://github.com/msevaroli/vulpine/releases/tag/v$new" }
+    $meta.version | Add-Member -NotePropertyName release_notes -NotePropertyValue ([pscustomobject]@{ 'en-US' = $text }) -Force
+    $metaPath = Join-Path $dist "amo-metadata-$new.json"
+    [IO.File]::WriteAllText($metaPath, ($meta | ConvertTo-Json -Depth 8), (New-Object System.Text.UTF8Encoding $false))
+    $channelArgs = @('--channel', 'listed', '--amo-metadata', $metaPath)
+  }
   & npx --yes $webExt sign --source-dir $ext --artifacts-dir $dist @channelArgs --approval-timeout ($WaitMinutes * 60000)
   $code = $LASTEXITCODE
 } finally {

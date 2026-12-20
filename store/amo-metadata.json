@@ -17,9 +17,6 @@
   },
   "version": {
     "license": "MIT",
-    "release_notes": {
-      "en-US": "First public version of Vulpine (formerly a private add-on)."
-    },
     "approval_notes": "Vulpine is the client half of a local automation bridge for AI agents. It does nothing without its native-messaging host (firefox_claude_bridge), which the user installs with \"npx vulpine-mcp install\". The full source of the host and the MCP server is at https://github.com/msevaroli/vulpine and in the npm package vulpine-mcp.\n\nWhy each permission is needed:\n- <all_urls>, tabs: read and operate the pages the agent works on (content scripts are injected only when a tool runs).\n- nativeMessaging: the only channel to the local host.\n- history: the history_search tool, called only when the user asks the agent about their history.\n- webRequest, webRequestBlocking: the per-tab network log of the agent's own tabs, and cancelling file downloads in the agent's tabs so no Save dialog opens on the user's screen (the host saves the file instead).\n- downloads: taking downloads that a click starts in the agent's tabs out of Firefox's download manager.\n- tabGroups: keeping the agent's tabs in their own group.\n- storage: the user's settings (read-only sites, script switch).\n- notifications: telling the user when the agent hands them a tab (CAPTCHA, 2FA, payment).\n\nNo code is minified or generated; the files in the package are the source. data_collection_permissions declares browsingActivity and websiteContent because page content and addresses are passed to the user's local AI agent.\n\nTo test: on Windows with Node.js 22+, run \"npx vulpine-mcp install --skip-allow\", start Claude Code (or any MCP client pointed at the registered \"firefox\" server) and ask it to list the open tabs. The toolbar badge shows ON once the host is connected."
   }
 }

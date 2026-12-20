@@ -190,7 +190,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 **Other ways to install the add-on.** Release Firefox only keeps add-ons signed by Mozilla.
 
 - *Quick try (gone when Firefox restarts):* open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…** and pick `extension\manifest.json`.
-- *Sign your own build:* an add-on ID belongs to one addons.mozilla.org account, so set your own `browser_specific_settings.gecko.id` in `extension\manifest.json` and re-run the installer. Then upload `dist\vulpine.zip` at <https://addons.mozilla.org/developers/> as an unlisted add-on ("On your own"). `scripts\release.ps1` automates this with your own AMO API key in `%USERPROFILE%\.amo-api-key.json`.
+- *Sign your own build:* an add-on ID belongs to one addons.mozilla.org account, so set your own `browser_specific_settings.gecko.id` in `extension\manifest.json` and re-run the installer. Then upload `dist\vulpine.zip` at <https://addons.mozilla.org/developers/> as an unlisted add-on ("On your own"). `scripts\release.ps1 -Unlisted` automates this with your own AMO API key in `%USERPROFILE%\.amo-api-key.json` (without `-Unlisted` it submits to the public listing).
 
 **Private windows.** For `tabs_create {private: true}`, allow the add-on in private windows: `about:addons` → Vulpine → Run in Private Windows → Allow.
 

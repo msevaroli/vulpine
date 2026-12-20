@@ -1,6 +1,6 @@
 # addons.mozilla.org listing
 
-Listing text for addons.mozilla.org. `scripts\release.ps1 -Listed` sends it through AMO's API from `store/amo-metadata.json` (summary, description, category, links, license, reviewer notes); keep the two files in sync. Paste the privacy policy by hand in the developer hub. The icon (`store/icon-128.png`, rendered from `extension/icons/icon.svg`: AMO does not use SVG manifest icons) and the screenshots (`store/screenshots/1-4.png`, 1280x800) were uploaded through the API (`PATCH .../addon/vulpine/` with `icon`, `POST .../previews/` with `image` and `position`, then a `caption` PATCH per preview) on 2026-12-19.
+Listing text for addons.mozilla.org. `scripts\release.ps1` (public listing by default) sends it with every version through AMO's API from `store/amo-metadata.json` (summary, description, category, links, license, reviewer notes; the release notes come from `-Notes` or default to a link to the GitHub release); keep the two files in sync. Paste the privacy policy by hand in the developer hub. The icon (`store/icon-128.png`, rendered from `extension/icons/icon.svg`: AMO does not use SVG manifest icons) and the screenshots (`store/screenshots/1-4.png`, 1280x800) were uploaded through the API (`PATCH .../addon/vulpine/` with `icon`, `POST .../previews/` with `image` and `position`, then a `caption` PATCH per preview) on 2026-12-19.
 
 ## Name
 
