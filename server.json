@@ -8,13 +8,13 @@
     "url": "https://github.com/msevaroli/vulpine",
     "source": "github"
   },
-  "version": "0.1.47",
+  "version": "0.1.48",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "vulpine-mcp",
-      "version": "0.1.47",
+      "version": "0.1.48",
       "runtimeHint": "npx",
       "packageArguments": [
         {
