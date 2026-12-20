@@ -1,6 +1,6 @@
 {
   "name": "vulpine-mcp",
-  "version": "0.1.48",
+  "version": "0.1.49",
   "mcpName": "io.github.msevaroli/vulpine",
   "description": "Firefox MCP server: let AI agents like Claude Code use your real, signed-in Firefox in the background. Add-on + native messaging, no network port.",
   "license": "MIT",
