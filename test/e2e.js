@@ -2048,6 +2048,8 @@ lex.addEventListener('keydown', e => {
         check('wait_for sees text added inside a shadow root later', !r.error && /Then: Waited \d+ ms/.test(r.text), r.text);
         r = await mcp.call('get_page_text', { tabId: rTab });
         check('get_page_text includes the text of a shadow root', !r.error && /Shadow paragraph text/.test(r.text) && /Review page/.test(r.text) && !/color:teal/.test(r.text), r.text);
+        r = await mcp.call('get_page_text', { tabId: rTab, format: 'markdown' });
+        check('get_page_text {format: markdown}: headings and shadow root text', !r.error && /^Format: markdown$/m.test(r.text) && /^#{1,6} Shadow heading/m.test(r.text) && /Shadow paragraph text/.test(r.text) && !/color:teal/.test(r.text), r.text);
         r = await mcp.call('get_page_text', { tabId: rTab, selector: 'table.shtable' });
         check('get_page_text {selector} matches inside a shadow root', !r.error && /Shadow cell/.test(r.text), r.text);
         r = await mcp.call('read_page', { tabId: rTab, query: 'Shadow cell' });

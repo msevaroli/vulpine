@@ -1928,7 +1928,7 @@ async function flatImage(dataUrl) {
 // is kept once (a virtualized list reuses and drops its rows). content.js
 // collect() does one read or one scroll.
 const COLLECT_MAX_MS = 30000;
-async function collectPages(tab, { selector, pages, limit }) {
+async function collectPages(tab, { selector, pages, limit, format }) {
   const start = Date.now();
   const seen = new Map(); // text -> how many rows had it in one look
   const items = [];
@@ -1939,7 +1939,7 @@ async function collectPages(tab, { selector, pages, limit }) {
     return !!(log && log.pending && [...log.pending.values()].some(e => e.type === 'xhr' || e.type === 'fetch'));
   };
   const read = async () => {
-    const r = await inPage(tab, 'collect', { selector: selector || undefined }, 0);
+    const r = await inPage(tab, 'collect', { selector: selector || undefined, format }, 0);
     head = r.head; // the last one: where the page stays scrolled
     if (first) {
       first = false;
@@ -2312,7 +2312,7 @@ const handlers = {
     return `${ranked.length} match(es)${ranked.length > 20 ? ', first 20' : ''}:\n` + ranked.slice(0, 20).join('\n');
   },
 
-  async get_page_text({ tabId, max_chars, selector, scroll_pages }) {
+  async get_page_text({ tabId, max_chars, selector, scroll_pages, format }) {
     const tab = await resolveTab(tabId);
     const limit = Number(max_chars) || 30000;
     const pages = Math.min(Math.max(Math.floor(Number(scroll_pages) || 0), 0), 30);
@@ -2326,8 +2326,8 @@ const handlers = {
       try { await browser.tabs.insertCSS(tab.id, SHOW_ALL); shown = true; } catch (e) { /* not stylable: read as is */ }
     }
     try {
-      if (pages > 0) return await collectPages(tab, { selector, pages, limit });
-      top = await inPage(tab, 'getText', { max_chars: limit, selector: selector || undefined });
+      if (pages > 0) return await collectPages(tab, { selector, pages, limit, format });
+      top = await inPage(tab, 'getText', { max_chars: limit, selector: selector || undefined, format });
     } catch (e) {
       if (pages > 0) throw e;
       const body = await viewerText(tab, e, limit, selector);
@@ -2342,7 +2342,7 @@ const handlers = {
     for (let n = 0; queue.length && n < MAX_FRAMES && text.length < limit; n++) {
       const f = queue.shift();
       noteParent(tab.id, f.frameId, f.parent);
-      const r = await inFrame(tab, 'getText', { max_chars: limit - text.length }, f.frameId);
+      const r = await inFrame(tab, 'getText', { max_chars: limit - text.length, format }, f.frameId);
       if (!r) continue;
       if (r.text) {
         const part = `\n\n[frame: ${r.url}]\n` + r.text;
