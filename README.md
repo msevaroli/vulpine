@@ -119,7 +119,7 @@ Claude sees these as `mcp__firefox__<name>`.
 | Group | Tools |
 |---|---|
 | **Tabs and pages** | `tabs_list` · `tabs_create` (also `private: true` for a signed-out window) · `tabs_close` · `tabs_select` · `navigate` · `read_pages` (several pages at once) |
-| **Reading** | `read_page` (outline with `ref_N` handles) · `find` · `get_page_text` (also scrolls feeds and virtualized lists) · `extract` (repeating items as a table) · `screenshot` (viewport, one element, a region or the full page) |
+| **Reading** | `read_page` (outline with `ref_N` handles) · `find` · `get_page_text` (plain text or Markdown; also scrolls feeds and virtualized lists) · `extract` (repeating items as a table) · `screenshot` (viewport, one element, a region or the full page) |
 | **Acting** | `click` · `hover` · `type` (key by key, or as a rich paste) · `key` · `scroll` · `drag` · `form_input` · `file_upload` (up to 10 MB) |
 | **Files and data** | `download` (with your logins, into `Downloads\Claude downloads`) · `capture_responses` (keeps the JSON or CSV a page loads) · `javascript_exec` · `history_search` |
 | **Debugging** | `read_console` · `read_network` (Claude's own tabs only) |

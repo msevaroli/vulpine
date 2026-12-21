@@ -23,6 +23,7 @@ exports.WHATS_NEW = '0.1.45: tabs_close and navigate also wait for a POST starte
 // is paid for in each tool that uses them.
 const tabId = { type: 'number', description: 'Your tab (from tabs_create). Omitted: the user\'s active tab. Never guess an id: it may be one of the user\'s own tabs.' };
 const ref = { type: 'string', description: '"ref_12" (or "ref_f1_12" in a cross-origin frame) from read_page or find.' };
+const format = { type: 'string', enum: ['text', 'markdown'], description: '"text" (default): what the page says, the shortest; for checking state, finding a fact, app screens and inboxes. "markdown": headings, links with their URLs, lists, tables and code; for docs and articles, comparing tables, copying code, saving a page as notes, or when you will follow or cite links. Longer on link-heavy pages.' };
 const coordinate = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[x, y] viewport CSS px (screenshot pixels at scale 1); reaches into iframes.' };
 
 const TOOLS = [
@@ -68,6 +69,7 @@ const TOOLS = [
         urls: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 8, description: 'The addresses, up to 8.' },
         max_chars: { type: 'number', description: 'Text limit per page, default 6000.' },
         selector: { type: 'string', description: 'Only the text of the elements this CSS selector matches on each page, as in get_page_text.' },
+        format: { type: 'string', enum: ['text', 'markdown'], description: 'As in get_page_text: "markdown" for links, headings, tables and code. Default "text".' },
         light: { type: 'boolean', description: 'Default true. false loads images, fonts and media too.' },
       },
       required: ['urls'],
@@ -129,8 +131,8 @@ const TOOLS = [
   },
   {
     name: 'get_page_text',
-    description: 'Return the visible text of the page (main/article first, else body), followed by the text of each visible cross-origin iframe under a "[frame: URL]" line. Also reads JSON and plain-text documents that Firefox shows in its own viewer.',
-    inputSchema: { type: 'object', properties: { tabId, max_chars: { type: 'number', description: 'Default 30000.' }, selector: { type: 'string', description: 'Only the text of the visible elements this CSS selector matches (outermost, up to 40), each under a "[part N of M]" line, e.g. "article" for a feed\'s posts. No frames.' }, scroll_pages: { type: 'number', description: 'For feeds and virtualized lists (X, Gmail, long tables) whose rows leave the page as you scroll: read, scroll down most of a screen, let it draw, read again, up to this many times (max 30, ~30 s), and return each item once. Items are articles, list items and rows, or what selector matches. Use this instead of a scroll-and-sleep loop in javascript_exec.' } } },
+    description: 'Return the visible text of the page (main/article first, else body), followed by the text of each visible cross-origin iframe under a "[frame: URL]" line. Also reads JSON and plain-text documents that Firefox shows in its own viewer. Use the default plain text to check or answer from what a page says; use format "markdown" when you need its link addresses or its structure.',
+    inputSchema: { type: 'object', properties: { tabId, format, max_chars: { type: 'number', description: 'Default 30000.' }, selector: { type: 'string', description: 'Only the text of the visible elements this CSS selector matches (outermost, up to 40), each under a "[part N of M]" line, e.g. "article" for a feed\'s posts. No frames.' }, scroll_pages: { type: 'number', description: 'For feeds and virtualized lists (X, Gmail, long tables) whose rows leave the page as you scroll: read, scroll down most of a screen, let it draw, read again, up to this many times (max 30, ~30 s), and return each item once. Items are articles, list items and rows, or what selector matches. Use this instead of a scroll-and-sleep loop in javascript_exec.' } } },
   },
   {
     name: 'click',
@@ -1262,6 +1264,10 @@ async function callToolInner(name, args, internal = null) {
     return text(saveValue(args.save_to, args.append === true || args.append === 'true', r));
   }
   const out = typeof r === 'string' ? r : JSON.stringify(r, null, 1);
+  // An older add-on ignores format and answers in plain text.
+  if (name === 'get_page_text' && args.format === 'markdown' && !/^Format: markdown$/m.test(out) && !/in its own viewer/.test(out)) {
+    return text(`Note: the Vulpine add-on in Firefox is too old for format "markdown", so this is plain text. Ask the user to update it (about:addons > Check for updates).\n${out}`);
+  }
   // javascript_exec results were 89 MB of the 135 MB of replies in the log:
   // a big one goes to a file, with a preview, unless asked for inline.
   if (name === 'javascript_exec' && out.length > JS_INLINE_MAX && args.inline !== true && args.inline !== 'true') {
@@ -1335,7 +1341,7 @@ async function forEach({ items, actions, max_chars, save_to, continue_on_error, 
 }
 
 // read_pages: N addresses, N tabs at once, one reply.
-async function readPages({ urls, max_chars, selector, light }) {
+async function readPages({ urls, max_chars, selector, light, format }) {
   if (!Array.isArray(urls) || !urls.length) throw new Error('urls must list at least one address.');
   if (urls.length > 8) throw new Error('At most 8 addresses per read_pages; split the rest into another call.');
   const per = Math.min(Math.max(Number(max_chars) || 6000, 100), 30000);
@@ -1358,7 +1364,7 @@ async function readPages({ urls, max_chars, selector, light }) {
   const pages = [await open(urls[0]), ...await Promise.all(urls.slice(1).map(open))];
   await Promise.all(pages.map(async p => {
     if (p.tabId == null || p.error) return;
-    try { p.text = flat(await callTool('get_page_text', { tabId: p.tabId, max_chars: per, ...(selector ? { selector } : {}) })); } catch (e) { p.error = e.message || String(e); }
+    try { p.text = flat(await callTool('get_page_text', { tabId: p.tabId, max_chars: per, ...(selector ? { selector } : {}), ...(format ? { format } : {}) })); } catch (e) { p.error = e.message || String(e); }
     p.ms = Date.now() - p.started;
   }));
   await Promise.all(pages.map(p => (p.tabId == null ? null : callTool('tabs_close', { tabId: p.tabId }).catch(() => {}))));

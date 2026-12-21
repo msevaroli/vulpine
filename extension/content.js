@@ -468,6 +468,178 @@
     return text;
   }
 
+  // ------------------------------------------------------------ markdown
+  // get_page_text {format: 'markdown'}: the same rendered text, keeping what
+  // innerText drops: heading levels, link addresses, lists, tables and code.
+  // Walks what renders (shadow roots, slots, same-origin frames: see kids()).
+  const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|_hsenc|_hsmi)$/i;
+  const MD_SKIP = new Set([...SKIP_TAGS, 'OPTION', 'TEXTAREA', 'CANVAS', 'VIDEO', 'AUDIO']);
+  const oneLine = s => s.replace(/\s+/g, ' ').trim();
+
+  function mdUrl(a) {
+    const raw = a.getAttribute('href') || '';
+    if (!raw || raw.startsWith('#') || /^\s*(javascript|data):/i.test(raw)) return '';
+    let url = typeof a.href === 'string' ? a.href : raw;
+    try {
+      const u = new URL(url);
+      const drop = [...u.searchParams.keys()].filter(k => TRACKING.test(k));
+      if (drop.length) { drop.forEach(k => u.searchParams.delete(k)); url = u.href; }
+    } catch (e) { /* kept as written */ }
+    return url.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+  }
+
+  // out: { s }. Text never doubles a space; blocks are set apart by newlines.
+  function mdInline(out, t) {
+    if (!out.s || /\s$/.test(out.s)) t = t.replace(/^ /, '');
+    out.s += t;
+  }
+  function mdBreak(out, n) {
+    out.s = out.s.replace(/ +$/, '');
+    if (!out.s) return;
+    const have = out.s.length - out.s.replace(/\n+$/, '').length;
+    if (have < n) out.s += '\n'.repeat(n - have);
+  }
+  function mdBlock(out, s, n = 2) {
+    if (!s) return;
+    mdBreak(out, n);
+    out.s += s;
+    mdBreak(out, n);
+  }
+  function mdKids(node, hidden, depth) {
+    const out = { s: '' };
+    for (const c of kids(node)) mdNode(c, out, hidden, depth + 1);
+    return out.s.replace(/^\n+|\s+$/g, '');
+  }
+
+  // A data table as a GFM table; null for a layout table (read as blocks).
+  function mdTable(el, depth) {
+    if (/^(presentation|none)$/.test(el.getAttribute('role') || '') || el.querySelector('table')) return null;
+    const rows = [];
+    for (const tr of el.rows) {
+      if (!isVisible(tr) && !tr.closest('[aria-hidden="true"]')) continue;
+      const cells = [];
+      for (const c of tr.cells) {
+        const cs = getComputedStyle(c);
+        if (cs.display === 'none') continue;
+        cells.push(oneLine(mdKids(c, cs.visibility !== 'visible', depth)).replace(/\|/g, '\\|'));
+        for (let i = 1; i < Math.min(c.colSpan || 1, 20); i++) cells.push('');
+      }
+      if (cells.some(Boolean)) rows.push(cells);
+    }
+    const width = Math.max(0, ...rows.map(r => r.length));
+    if (width < 2 || (rows.length < 2 && !el.querySelector('th'))) return null;
+    const line = r => `| ${Array.from({ length: width }, (_, i) => r[i] || '').join(' | ')} |`;
+    const caption = el.caption && isVisible(el.caption) ? oneLine(el.caption.innerText || '') : '';
+    return (caption ? caption + '\n\n' : '') + [line(rows[0]), line(Array(width).fill('---')), ...rows.slice(1).map(line)].join('\n');
+  }
+
+  function mdNode(node, out, hidden, depth) {
+    if (node.nodeType === 3) {
+      if (!hidden) mdInline(out, node.data.replace(/\s+/g, ' '));
+      return;
+    }
+    if (node.nodeType !== 1 || depth > 200) return;
+    const el = node;
+    const tag = el.tagName;
+    if (MD_SKIP.has(tag) || el.namespaceURI === SVG_NS) return;
+    // The element's own window's style: it may sit in a same-origin frame.
+    const cs = el.ownerDocument.defaultView ? el.ownerDocument.defaultView.getComputedStyle(el) : getComputedStyle(el);
+    const display = cs.display;
+    if (display === 'none') return;
+    // Also the folded part of a closed <details>, which keeps its display.
+    if (display !== 'contents' && el.checkVisibility && !el.checkVisibility()) return;
+    hidden = cs.visibility !== 'visible';
+    const block = !/^(inline|contents|ruby|table-cell)/.test(display);
+
+    if (tag === 'BR') { out.s = out.s.replace(/ +$/, '') + '\n'; return; }
+    if (tag === 'HR') { if (!hidden) mdBlock(out, '---'); return; }
+    if (tag === 'SELECT') {
+      if (!hidden) mdInline(out, ' ' + oneLine([...el.selectedOptions].map(o => o.text).join(', ')) + ' ');
+      return;
+    }
+    if (tag === 'PRE') {
+      if (hidden) return;
+      const code = (el.innerText || '').replace(/\n+$/, '');
+      if (!code.trim()) return;
+      const cls = el.className + ' ' + ((el.querySelector('code') || {}).className || '');
+      const lang = (/(?:language|lang|highlight-source)-([\w+#-]+)/.exec(cls) || [])[1] || '';
+      const fence = '`'.repeat(Math.max(3, ...(code.match(/`+/g) || []).map(x => x.length + 1)));
+      mdBlock(out, `${fence}${lang}\n${code}\n${fence}`);
+      return;
+    }
+    if (tag === 'CODE' && !block) {
+      const code = oneLine(el.innerText || '');
+      if (hidden || !code) return;
+      const tick = code.includes('`') ? '``' : '`';
+      mdInline(out, tick + (tick.length > 1 ? ` ${code} ` : code) + tick);
+      return;
+    }
+    const level = /^H[1-6]$/.test(tag) ? Number(tag[1]) : el.getAttribute('role') === 'heading' ? Number(el.getAttribute('aria-level')) || 2 : 0;
+    if (level) {
+      const t = oneLine(mdKids(el, hidden, depth));
+      if (t) mdBlock(out, '#'.repeat(Math.min(level, 6)) + ' ' + t);
+      return;
+    }
+    if (tag === 'A' && el.hasAttribute('href')) {
+      // A card link wraps headings and blocks: its label goes on one line.
+      const inner = mdKids(el, hidden, depth);
+      let label = oneLine(inner.replace(/(^|\n)#{1,6} /g, '$1'));
+      if (!label && !hidden) {
+        const img = el.querySelector('img[alt]');
+        label = oneLine(el.getAttribute('aria-label') || (img && img.alt) || '');
+      }
+      if (!label) return;
+      const url = mdUrl(el);
+      const link = url ? `[${label.replace(/(?<!\\)([[\]])(?![^[\]]*\]\()/g, '\\$1')}](${url})` : label;
+      if (block || inner.includes('\n')) mdBlock(out, link, 1); else mdInline(out, link);
+      return;
+    }
+    if (tag === 'TABLE') {
+      const t = mdTable(el, depth);
+      if (t != null) { mdBlock(out, t); return; }
+    }
+    if (tag === 'LI') {
+      const body = mdKids(el, hidden, depth).replace(/\n{2,}/g, '\n');
+      if (!body) return;
+      let mark = '- ';
+      const list = el.parentElement;
+      if (list && list.tagName === 'OL') {
+        let n = list.start;
+        for (let p = el.previousElementSibling; p; p = p.previousElementSibling) if (p.tagName === 'LI') n++;
+        mark = n + '. ';
+      }
+      mdBlock(out, mark + body.replace(/\n/g, '\n' + ' '.repeat(mark.length)), 1);
+      return;
+    }
+    // Folded: only the summary shows, bare text beside it does not.
+    if (tag === 'DETAILS' && !el.open) {
+      const summary = el.querySelector(':scope > summary');
+      if (summary) { mdBreak(out, 1); mdNode(summary, out, hidden, depth + 1); mdBreak(out, 1); }
+      return;
+    }
+    if (tag === 'BLOCKQUOTE') {
+      const body = mdKids(el, hidden, depth);
+      if (body) mdBlock(out, body.replace(/^/gm, '> '));
+      return;
+    }
+    const gap = tag === 'P' || ((tag === 'UL' || tag === 'OL') && !el.closest('li')) ? 2 : 1;
+    if (block) mdBreak(out, gap);
+    // A cell read outside a data table (one row of a list): kept apart.
+    if (display === 'table-cell' && out.s && !out.s.endsWith('\n')) mdInline(out, ' | ');
+    for (const c of kids(el)) mdNode(c, out, hidden, depth + 1);
+    if (block) mdBreak(out, gap);
+  }
+
+  function toMarkdown(el) {
+    // A list item read by itself needs no marker of its own.
+    if (el.tagName === 'LI') return mdKids(el, false, 0);
+    const out = { s: '' };
+    mdNode(el, out, false, 0);
+    return out.s.replace(/^\n+|\s+$/g, '');
+  }
+  // One part of a page in the format asked for.
+  const partText = (el, format) => (format === 'markdown' ? toMarkdown(el) : deepText(el).replace(/\n{3,}/g, '\n\n').trim());
+
   // Lists this frame's cross-origin child frames, for background.js.
   function childFrames() {
     const out = [];
@@ -2745,25 +2917,35 @@
     };
   }
 
+  // The header of a page read. It names the markdown format, which is how the
+  // MCP server tells that this add-on knows the option.
+  function pageHeader(format) {
+    const h = header({ drain: true });
+    if (format === 'markdown') h.head += 'Format: markdown\n';
+    return h;
+  }
+
   // Page text (main/article first, else body), plus the visible cross-origin
   // frames, whose text background.js appends.
-  function getText({ max_chars, selector }) {
+  function getText({ max_chars, selector, format }) {
     unstick();
     const limit = Number(max_chars) || 30000;
     if (selector) {
       // Only these parts (each post of a feed), separated, without the frames.
-      const parts = matchRoots({ selector }).map(el => deepText(el).replace(/\n{3,}/g, '\n\n').trim()).filter(Boolean);
+      const parts = matchRoots({ selector }).map(el => partText(el, format)).filter(Boolean);
       const text = parts.map((t, i) => `[part ${i + 1} of ${parts.length}${parts.length >= MAX_ROOTS ? '+' : ''}]\n${t}`).join('\n\n');
-      return { ...header({ drain: true }), text: text.slice(0, limit), total: text.length, url: location.href, frames: [] };
+      return { ...pageHeader(format), text: text.slice(0, limit), total: text.length, url: location.href, frames: [] };
     }
     // deepText: with the text inside shadow roots and same-origin frames.
     const body = document.body ? deepText(document.body) : '';
     let main = document.querySelector('main, [role=main]') || document.querySelector('article');
     const mainText = main ? deepText(main) : '';
-    let text = main && mainText.length >= body.length * 0.3 ? mainText : body;
-    text = text.replace(/\n{3,}/g, '\n\n').trim();
+    const useMain = main && mainText.length >= body.length * 0.3;
+    let text = useMain ? mainText : body;
+    const root = useMain ? main : document.body;
+    text = format === 'markdown' && root ? toMarkdown(root) : text.replace(/\n{3,}/g, '\n\n').trim();
     const total = text.length;
-    return { ...header({ drain: true }), text: text.slice(0, limit), total, url: location.href, frames: childFrames().filter(f => f.visible) };
+    return { ...pageHeader(format), text: text.slice(0, limit), total, url: location.href, frames: childFrames().filter(f => f.visible) };
   }
 
   // get_page_text {scroll_pages}: one look at a feed or list, or one scroll of
@@ -2773,7 +2955,7 @@
   // background.js runs it: items here, de-duplicated there.
   const ITEM_SEL = 'article, [role="article"], [role="listitem"], [role="row"], li, tr';
   let collectTarget = null; // the element that scrolls the list (null: the window)
-  function collect({ selector, scroll }) {
+  function collect({ selector, scroll, format }) {
     unstick();
     if (scroll) {
       let t = collectTarget && collectTarget.isConnected ? collectTarget : null;
@@ -2795,14 +2977,14 @@
     // Outermost matches only: a row inside a matched article is part of it.
     const outer = vis.filter(el => { for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) return false; return true; });
     if (outer.length && (!collectTarget || !collectTarget.isConnected)) collectTarget = scrollableAncestor(outer[Math.floor(outer.length / 2)], 'y');
-    let items = outer.map(el => deepText(el).replace(/\n{3,}/g, '\n\n').trim()).filter(Boolean);
+    let items = outer.map(el => partText(el, format)).filter(Boolean);
     let blocks = false;
     if (!items.length && !selector) {
       // No list markup: the page's text, block by block.
       blocks = true;
-      items = deepText(document.body || document.documentElement).split(/\n{2,}/).map(t => t.trim()).filter(Boolean);
+      items = partText(document.body || document.documentElement, format).split(/\n{2,}/).map(t => t.trim()).filter(Boolean);
     }
-    return { ...header({ drain: true }), items, blocks, matched: outer.length };
+    return { ...pageHeader(format), items, blocks, matched: outer.length };
   }
 
   function viewport() {
