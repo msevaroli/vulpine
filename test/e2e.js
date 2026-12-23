@@ -5,7 +5,8 @@
 // Needs install.ps1 to have run (native host registered). Does not touch the
 // user's normal Firefox profile.
 //
-//   node test/e2e.js
+//   node test/e2e.js                 all checks
+//   node test/e2e.js --only=round50  one group, while working on it
 
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -280,6 +281,43 @@ const DL_PAGE = `<!doctype html><html><head><title>Download Test</title></head><
 // buttons whose names share a word, a control with no name, exports the page
 // builds after the click, a rich editor that handles paste, a plain one, and
 // a virtualized list that only keeps the rows on screen.
+// round50: from the 2026-12-23 real-use review and the Markdown reader.
+const BLOB_FILE = (name, body) => `{ const a = document.createElement('a'); a.href = window.URL.createObjectURL(new Blob([${JSON.stringify(body).replace(/"/g, "'")}], { type: 'text/csv' })); a.download = '${name}'; a.click(); }`;
+const ROUND50_PAGE = framePort => `<!doctype html><html><head><title>Round 50</title></head><body>
+<button onclick="fetch('/fail50?a', { method: 'POST' })">Broken export</button>
+<button onclick="fetch('/fail50?b', { method: 'POST' }).then(() => setTimeout(() => fetch('/fine50?b', { method: 'POST' }).then(() => ${BLOB_FILE('retried.csv', 'r,1')}), 1000))">Retried export</button>
+<button onclick="fetch('/fail50?quick', { method: 'POST' }); fetch('/fine50?slow', { method: 'POST' }).then(() => setTimeout(() => ${BLOB_FILE('patient.csv', 'p,1')}, 5000))">Patient export</button>
+<button onclick="document.querySelector('x-palette').open()">Snooze 50</button>
+<p>After sending: reopen the other ticket</p>
+<button onclick="setTimeout(() => { const b = document.createElement('button'); b.textContent = 'Reopen'; document.body.append(b); }, 1500)">Resolve ticket</button>
+<button onclick="document.getElementById('ad').contentWindow.postMessage('go', '*')">Top action</button>
+<x-palette></x-palette>
+<div id="vt" style="height:300px;width:300px;overflow:auto"><div id="vti" style="position:relative;height:4800px"></div></div>
+<iframe title="Report bot" src="http://localhost:${framePort}/bot50" style="width:500px;height:160px"></iframe>
+<iframe title="Own frame" src="/own50" style="width:300px;height:60px"></iframe>
+<iframe id="ad" title="Ad" src="http://127.0.0.1:${framePort}/ad50" style="width:300px;height:60px"></iframe>
+<script>
+customElements.define('x-palette', class extends HTMLElement {
+  constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = '<div></div>'; }
+  open() { this.shadowRoot.firstChild.innerHTML = '<button>Until tomorrow</button>'; }
+});
+// Rows drawn on the animation frame after a scroll event, as many virtualized tables do.
+const vt = document.getElementById('vt'), vti = document.getElementById('vti');
+function draw50() { const f = Math.floor(vt.scrollTop / 40); let h = ''; for (let i = f; i < Math.min(120, f + 9); i++) h += '<div class="r50" style="position:absolute;top:' + i * 40 + 'px">Order ' + (i + 1) + ' of 120</div>'; vti.innerHTML = h; }
+let queued = false;
+vt.addEventListener('scroll', () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; draw50(); }); });
+draw50();
+</script></body></html>`;
+const BOT50_PAGE = `<!doctype html><title>Bot</title><p>Report bot</p><input id="ask" aria-label="Ask the bot...">
+<button onclick="document.getElementById('said').textContent = 'asked:' + document.getElementById('ask').value">Send question</button> <button>In both frames</button>
+<button onclick="${BLOB_FILE('frame-report.csv', 'f,1')}">Download CSV</button> <a href="/framelink50" download="frame-link.csv">Frame link</a> <span id="said"></span>`;
+const OWN50_PAGE = `<!doctype html><title>Own</title><button onclick="${BLOB_FILE('own-frame.csv', 'o,1')}">Own frame export</button>`;
+const AD50_PAGE = `<!doctype html><title>Ad</title><button>In both frames</button><script>addEventListener('message', () => ${BLOB_FILE('ad.csv', 'ad,1')});</script>`;
+const MD50_PAGE = `<!doctype html><title>Md 50</title><main><h1>Prices</h1>
+<table><thead><tr><th rowspan="2">Region</th><th colspan="2">Price</th></tr><tr><th>Net</th><th>Gross</th></tr></thead>
+<tbody><tr><td rowspan="2">EU</td><td>10</td><td>12</td></tr><tr><td>20</td><td>24</td></tr><tr><td>US</td><td rowspan="0">30</td><td>33</td></tr><tr><td>BR</td><td>44</td></tr></tbody></table>
+<div aria-hidden="true"><table><tr><th>Key</th><th>Value</th></tr><tr style="display:none"><td>Unseen row</td><td>x</td></tr><tr><td>Seen row</td><td>y</td></tr></table></div>
+<p><a href="/doc?id=1&utm_source=mail&fbclid=zz">Tracked link</a> <a href="/reset?user=2&token=abc123">Reset link</a> <a href="/zip?zipcode=99">Plain link</a></p></main>`;
 const REVIEW_PAGE = `<!doctype html><html><head><title>Review page</title></head><body>
 <h1>Review page</h1>
 <div id="host"></div>
@@ -513,8 +551,9 @@ const frameRefOf = (txt, re) => { const m = txt.split('\n').find(l => re.test(l)
       setTimeout(() => { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); res.end('<!doctype html><title>Slow other site</title><p>Slow page on the other site</p>'); }, 1200);
       return;
     }
+    if (req.url.startsWith('/framelink50')) { res.writeHead(200, { 'content-type': 'text/csv' }); res.end('link,1\n'); return; }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    res.end(req.url.startsWith('/tools') ? TOOLS_PAGE : FRAME_INNER(PAGE_PORT));
+    res.end(req.url.startsWith('/tools') ? TOOLS_PAGE : req.url.startsWith('/bot50') ? BOT50_PAGE : req.url.startsWith('/ad50') ? AD50_PAGE : FRAME_INNER(PAGE_PORT));
   });
   await new Promise(r => server2.listen(0, r));
   const FRAME_PORT = server2.address().port;
@@ -549,6 +588,16 @@ const frameRefOf = (txt, re) => { const m = txt.split('\n').find(l => re.test(l)
     if (req.url.startsWith('/shell') || req.url.startsWith('/combo')) {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
       res.end(req.url.startsWith('/shell') ? SHELL_PAGE : COMBO_PAGE);
+      return;
+    }
+    if (req.url.startsWith('/fail50') || req.url.startsWith('/fine50')) { // an export's request: 502, or 200 after 0.5 s
+      const bad = req.url.startsWith('/fail50');
+      setTimeout(() => { res.writeHead(bad ? 502 : 200, { 'content-type': 'text/plain' }); res.end(bad ? 'bad gateway' : 'ok'); }, bad ? 100 : 500);
+      return;
+    }
+    if (req.url.startsWith('/round50') || req.url.startsWith('/own50') || req.url.startsWith('/md50')) {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(req.url.startsWith('/round50') ? ROUND50_PAGE(FRAME_PORT) : req.url.startsWith('/own50') ? OWN50_PAGE : MD50_PAGE);
       return;
     }
     if (req.url.startsWith('/review')) {
@@ -892,6 +941,82 @@ lex.addEventListener('keydown', e => {
     }
 
     const base = `http://127.0.0.1:${PAGE_PORT}/`;
+    // round50 checks: the 2026-12-23 real-use review and the Markdown reader.
+    // Alone in under a minute: node test/e2e.js --only=round50
+    const round50 = async () => {
+      let r;
+      const timed = async (name, a) => { const t = Date.now(); const res = await mcp.call(name, a); return { ...res, ms: Date.now() - t }; };
+      r = await mcp.call('tabs_create', { url: base + 'round50', wait_for: { name: 'Send question' } });
+      const fiveTab = r.error ? null : JSON.parse(r.text.slice(0, r.text.indexOf('}') + 1)).tabId;
+      check('wait_for {name} finds a control inside a cross-origin frame', !!fiveTab && /button "Send question" \[ref_f\d+_\d+\] \(in a frame\)/.test(r.text), r.text);
+      if (fiveTab) {
+        const saved = f => { try { return fs.readFileSync(path.join(SERVER_DOWNLOADS, f), 'utf8'); } catch (e) { return ''; } };
+        r = await mcp.call('batch', { tabId: fiveTab, actions: [
+          { name: 'type', input: { name: 'Ask the bot', role: 'textbox', text: 'orders' } },
+          { name: 'click', input: { name: 'Send question', role: 'button', wait_for: { text: 'asked:orders', timeout: 5 } } },
+        ] });
+        check('type and click by name reach a cross-origin frame, and the reply says so', !r.error && /asked:orders/.test(r.text) && /in an embedded frame of localhost/.test(r.text), r.text);
+        r = await mcp.call('click', { tabId: fiveTab, selector: '#ask' });
+        check('click {selector} reaches a cross-origin frame', !r.error && /Clicked <textbox "Ask the bot/.test(r.text), r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'In both frames' });
+        check('a name two frames have is refused with both refs', r.error && /2 embedded frames have a match: ref_f\d+_\d+, ref_f\d+_\d+/.test(r.text), r.text);
+        r = await timed('click', { tabId: fiveTab, name: 'Download CSV', wait_for: { download: true, timeout: 8 } });
+        check('a file a cross-origin frame makes is saved', !r.error && /saved to .*frame-report\.csv/.test(r.text) && saved('frame-report.csv') === 'f,1' && r.ms < 5000, r.ms + ' ms || ' + r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Frame link' });
+        check('a download link in a cross-origin frame is saved', !r.error && /saved to .*frame-link\.csv/.test(r.text) && saved('frame-link.csv') === 'link,1\n', r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Own frame export' });
+        check('a file a same-origin frame makes is saved', !r.error && /saved to .*own-frame\.csv/.test(r.text) && saved('own-frame.csv') === 'o,1', r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Top action' });
+        await sleep(300);
+        const after = await mcp.call('find', { tabId: fiveTab, query: 'Top action' });
+        check('a file from a frame Claude did not act in is dropped, and the reply says so', /embedded frame you did not act in \(http:\/\/127\.0\.0\.1:\d+\) started a download: dropped/.test(r.text + after.text) && !saved('ad.csv'), r.text + ' || ' + after.text);
+
+        r = await timed('click', { tabId: fiveTab, name: 'Broken export', wait_for: { download: true, timeout: 30 } });
+        check('wait_for {download} stops when the page\'s own request failed, and names it', r.error && /no file, and the page's own request failed \(502 POST .*\/fail50/.test(r.text) && r.ms > 4500 && r.ms < 9000, r.ms + ' ms || ' + r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Broken export', wait_for: { download: true, timeout: 2 } });
+        check('a download wait that times out lists the failed requests', r.error && /handed over no file; failed requests since the action: 502 POST/.test(r.text), r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Retried export', wait_for: { download: true, timeout: 15 } });
+        check('a page that tries again after a failed request still gets its file', !r.error && saved('retried.csv') === 'r,1', r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Patient export', wait_for: { download: true, timeout: 15 } });
+        // The file comes ~5.5 s after the click, past the test's 4 s file window (30 s in real use).
+      check('a failed side request does not end the wait for an export that went through, however late the file', !r.error && saved('patient.csv') === 'p,1', r.text);
+
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Snooze 50' });
+        check('a click that opens something in another component\'s shadow root is reported', !/did not react/.test(r.text) && /button "Until tomorrow"/.test(r.text), r.text);
+        r = await mcp.call('click', { tabId: fiveTab, name: 'Top action', wait_for: { text: 'After sending' } });
+        check('no "did not react … retry" beside a wait_for that was met', !r.error && !/did not react/.test(r.text) && /No change was seen right after the click, but what wait_for asked for is there/.test(r.text), r.text);
+        r = await timed('click', { tabId: fiveTab, name: 'Resolve ticket', wait_for: { name: 'Reopen', role: 'button', timeout: 6 } });
+        check('wait_for {name, role} waits for the button, not the same word in a text', !r.error && /Then: Waited \d+ ms: button "Reopen"/.test(r.text) && r.ms > 1300, r.ms + ' ms || ' + r.text);
+        r = await mcp.call('wait', { tabId: fiveTab, name: 'Never there', role: 'button', timeout: 1 });
+        check('wait {name} that times out says what is missing', r.error && /no visible button named "Never there"/.test(r.text), r.text);
+
+        // The table in a tab that is not the selected one: repaints come about once a second.
+        const f50 = await mcp.call('tabs_create', { url: base + 'page2?front=50' });
+        const hid = await mcp.call('javascript_exec', { tabId: fiveTab, code: 'document.hidden' });
+        r = await timed('get_page_text', { tabId: fiveTab, selector: '.r50', scroll_pages: 25 });
+        check('get_page_text {scroll_pages} gets every row of a virtualized table in a background tab', hid.text.trim() === 'true' && new Set(r.text.match(/Order \d+ of 120/g) || []).size === 120, `hidden=${hid.text} ${r.ms} ms: ` + r.text.slice(0, 250));
+        await sleep(5500);
+        const given = await mcp.call('javascript_exec', { tabId: fiveTab, code: 'const w = window.wrappedJSObject; const r = w.requestAnimationFrame(() => {}); w.cancelAnimationFrame(r); r < 1e9' });
+        check('after collecting, the page has its own requestAnimationFrame back', given.text.trim() === 'true', given.text);
+        if (!f50.error) await mcp.call('tabs_close', { tabId: JSON.parse(f50.text).tabId });
+
+        // A download wait begun with no recent action opens nothing: the page drops its file 5 s after loading.
+        await mcp.call('navigate', { tabId: fiveTab, url: base + 'selfblob?wait50' });
+        await sleep(4200);
+        r = await mcp.call('wait', { tabId: fiveTab, download: true, timeout: 4 });
+        check('wait {download} with no recent action does not save a file the page drops', /drive-by\.csv: dropped, not saved/.test(r.text) && !saved('drive-by.csv'), r.text);
+
+        await mcp.call('navigate', { tabId: fiveTab, url: base + 'md50' });
+        r = await mcp.call('get_page_text', { tabId: fiveTab, format: 'markdown' });
+        check('markdown: a cell that spans rows keeps the later values under their headers', ['| Region | Price |  |', '| Region | Net | Gross |', '| EU | 10 | 12 |', '| EU | 20 | 24 |', '| US | 30 | 33 |', '| BR | 30 | 44 |'].every(l => r.text.includes(l)), r.text);
+        check('markdown: a hidden row in an aria-hidden table is left out, a drawn one is not', /\| Seen row \| y \|/.test(r.text) && !/Unseen row/.test(r.text), r.text);
+        check('markdown: tracking parameters are removed from links', /\[Tracked link\]\([^)]*\/doc\?id=1\)/.test(r.text), r.text);
+        check('markdown: a secret in a link shows as REDACTED, other parameters stay', /\/reset\?user=2&token=REDACTED\)/.test(r.text) && /\/zip\?zipcode=99\)/.test(r.text) && !/abc123/.test(r.text), r.text);
+        await mcp.call('tabs_close', { tabId: fiveTab });
+      }
+    };
+    if (process.argv.includes('--only=round50')) { await round50(); session.close(); return; }
+
     let r = await mcp.call('tabs_create', { url: base });
     const tabId = JSON.parse(r.text).tabId;
     check('tabs_create', !r.error && tabId, r.text);
@@ -2631,6 +2756,8 @@ lex.addEventListener('keydown', e => {
     raw = await rawPipe([{ id: 0, method: 'bridge.hello', params: { id: 'y', label: 'raw', token: tok, nonce: 'abc' } }, { id: 1, method: 'tabs_list', params: {} }]);
     const helloRes = raw.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(m => m.id === 0);
     check('with the token the host answers, with an HMAC proof of the nonce', helloRes && helloRes.result && helloRes.result.proof === require('crypto').createHmac('sha256', tok).update('abc').digest('hex') && /tabs \(titles/.test(raw), raw.slice(0, 200));
+
+    await round50();
 
     // A Claude tab that is not the selected one in Claude's window: Firefox
     // clamps its timers to ~1 s, so the wait after an action must not use them.

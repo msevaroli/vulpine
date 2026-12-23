@@ -473,6 +473,8 @@
   // innerText drops: heading levels, link addresses, lists, tables and code.
   // Walks what renders (shadow roots, slots, same-origin frames: see kids()).
   const TRACKING = /^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|_hsenc|_hsmi)$/i;
+  // The same names as isSecretParam in background.js.
+  const SECRET_PARAM = /token|secret|passw|credential|jwt|bearer|signature|apikey|api_key|session|(^|[_\-.])(key|code|sig|sid|auth|pwd|pass|otp)($|[_\-.])/i;
   const MD_SKIP = new Set([...SKIP_TAGS, 'OPTION', 'TEXTAREA', 'CANVAS', 'VIDEO', 'AUDIO']);
   const oneLine = s => s.replace(/\s+/g, ' ').trim();
 
@@ -482,8 +484,20 @@
     let url = typeof a.href === 'string' ? a.href : raw;
     try {
       const u = new URL(url);
-      const drop = [...u.searchParams.keys()].filter(k => TRACKING.test(k));
-      if (drop.length) { drop.forEach(k => u.searchParams.delete(k)); url = u.href; }
+      // forEach, not keys(): in a Firefox content script the page's iterators
+      // are not iterable, and the throw left every tracking parameter in.
+      const names = new Set();
+      u.searchParams.forEach((v, k) => { names.add(k); });
+      let changed = false;
+      for (const k of names) {
+        if (TRACKING.test(k)) { u.searchParams.delete(k); changed = true; }
+        // As the network log does: a reset or invite link's secret is not for
+        // the transcript. Such a link is followed by clicking it.
+        else if (SECRET_PARAM.test(k)) { u.searchParams.set(k, 'REDACTED'); changed = true; }
+      }
+      if (u.username || u.password) { u.username = ''; u.password = ''; changed = true; }
+      if (/=/.test(u.hash) && u.hash.slice(1).split('&').some(p => SECRET_PARAM.test(p.split('=')[0]))) { u.hash = 'REDACTED'; changed = true; }
+      if (changed) url = u.href;
     } catch (e) { /* kept as written */ }
     return url.replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
   }
@@ -515,15 +529,36 @@
   function mdTable(el, depth) {
     if (/^(presentation|none)$/.test(el.getAttribute('role') || '') || el.querySelector('table')) return null;
     const rows = [];
+    // Cells that reach down into later rows (rowspan): column -> { left, text }.
+    // Their text is repeated in each row, so every value stays under its own
+    // header and each row reads by itself. A span ends with its thead/tbody.
+    let spans = new Map(), group = null;
     for (const tr of el.rows) {
-      if (!isVisible(tr) && !tr.closest('[aria-hidden="true"]')) continue;
+      // Not drawn (itself or a part of the table around it). aria-hidden is no
+      // reason to skip: innerText has that text too.
+      const shown = getComputedStyle(tr).display;
+      if (shown === 'none' || (shown !== 'contents' && tr.checkVisibility && !tr.checkVisibility())) continue;
+      if (tr.parentNode !== group) { group = tr.parentNode; spans = new Map(); }
       const cells = [];
+      const spanned = () => {
+        for (let s; (s = spans.get(cells.length));) {
+          if (--s.left <= 0) spans.delete(cells.length);
+          cells.push(s.text);
+        }
+      };
       for (const c of tr.cells) {
         const cs = getComputedStyle(c);
         if (cs.display === 'none') continue;
-        cells.push(oneLine(mdKids(c, cs.visibility !== 'visible', depth)).replace(/\|/g, '\\|'));
-        for (let i = 1; i < Math.min(c.colSpan || 1, 20); i++) cells.push('');
+        spanned();
+        const t = oneLine(mdKids(c, cs.visibility !== 'visible', depth)).replace(/\|/g, '\\|');
+        // rowspan="0": down to the end of the group.
+        const down = c.rowSpan === 0 ? Infinity : (c.rowSpan || 1) - 1;
+        for (let i = 0; i < Math.min(c.colSpan || 1, 20); i++) {
+          if (down > 0) spans.set(cells.length, { left: down, text: i ? '' : t });
+          cells.push(i ? '' : t);
+        }
       }
+      spanned();
       if (cells.some(Boolean)) rows.push(cells);
     }
     const width = Math.max(0, ...rows.map(r => r.length));
@@ -1055,8 +1090,9 @@
   // ref, so a batch needs no find first. Exact name first (ignoring case and
   // spacing), then a name containing it; the innermost of nested matches;
   // nth (1-based) picks among several. Same-origin frames and open shadow
-  // roots are searched; cross-origin frames are not (use find there).
-  function byName({ name, role, nth }) {
+  // roots are searched; background.js asks each cross-origin frame's own
+  // script when this page has no match (refByName).
+  function namedControls({ name, role }) {
     const want = clean(name, 300).toLowerCase();
     if (!want) throw new Error('name is empty.');
     const wantRole = role ? String(role).trim().toLowerCase() : '';
@@ -1097,6 +1133,10 @@
         narrow(c => word.test(c.n));
       }
     }
+    return { hits, exact, cands, want, wantRole };
+  }
+  function byName({ name, role, nth }) {
+    const { hits, exact, cands, want, wantRole } = namedControls({ name, role });
     const what = `${wantRole || 'control'} named ${q(name)}`;
     if (!hits.length) {
       const words = want.split(' ').filter(w => w.length > 2);
@@ -1273,7 +1313,9 @@
   // Downloads the page started that hooks.js took (see takePageFiles in downloads.js).
   async function pageFiles() {
     const h = hooks();
-    return h && h.drainFiles ? h.drainFiles() : [];
+    const list = h && h.drainFiles ? await h.drainFiles() : [];
+    // Whose page made them: background.js fetches a frame's link as that frame.
+    return list.map(f => ({ ...f, ...frameSite() }));
   }
 
   function toBase64(buf) {
@@ -1721,6 +1763,10 @@
     }
     const own = el.openOrClosedShadowRoot || el.shadowRoot;
     if (own) { try { w.obs.observe(own, w.opts); } catch (e) { /* ignore */ } }
+    // And the others: a help desk's Snooze button opens a palette inside a web
+    // component elsewhere on the page, and the reply said "the page did not
+    // react … retry" each time (12 of 12, 2026-12-23).
+    for (const r of innerRoots().slice(0, 100)) { try { w.obs.observe(r, w.opts); } catch (e) { /* ignore */ } }
   }
 
   // A removed element Claude may hold a ref to, or a closed dialog/menu.
@@ -2868,11 +2914,14 @@
   // indicator in the viewport, and how long its DOM has been quiet.
   // The site this frame belongs to, for the read-only list: an about:blank or
   // srcdoc frame takes its creator's origin.
+  // This document's origin, 'null' (sandboxed) or ''.
+  function ownOrigin() {
+    try { return String(window.origin || ''); } catch (e) { return ''; }
+  }
   function frameSite() {
-    let origin = '';
-    try { origin = window.origin; } catch (e) { /* ignore */ }
-    try { if (origin && origin !== 'null') return { host: new URL(origin).hostname }; } catch (e) { /* ignore */ }
-    return { host: location.hostname };
+    const origin = ownOrigin();
+    try { if (origin && origin !== 'null') return { host: new URL(origin).hostname, origin }; } catch (e) { /* ignore */ }
+    return { host: location.hostname, origin };
   }
 
   // #loading: Gmail's loading screen (hidden once the inbox is drawn); replies
@@ -2954,22 +3003,89 @@
   // and again: real sessions wrote that loop by hand about 90 times.
   // background.js runs it: items here, de-duplicated there.
   const ITEM_SEL = 'article, [role="article"], [role="listitem"], [role="row"], li, tr';
+  // In a hidden tab Firefox sends scroll events and animation frames ever less
+  // often (19 scrolls over 27 s drew a virtualized table 5 times: 48 of 120
+  // rows). While collect scrolls such a tab, the page's requestAnimationFrame
+  // calls are queued here and run at once; the page gets its own functions
+  // back FRAMES_MS after the last scroll or read. Nothing is replaced in a
+  // visible tab.
+  const FRAMES_MS = 5000;
+  let frames = null;
+  function driveFrames() {
+    if (!document.hidden) return;
+    if (!frames) {
+      const win = window.wrappedJSObject;
+      if (!win) return;
+      const f = { queue: new Map(), next: 1e9, raf: win.requestAnimationFrame, caf: win.cancelAnimationFrame };
+      try {
+        f.ourRaf = exportFunction(cb => {
+          if (typeof cb !== 'function') return f.raf.call(win, cb); // its own error
+          f.queue.set(++f.next, cb);
+          return f.next;
+        }, win);
+        f.ourCaf = exportFunction(id => { if (!f.queue.delete(id)) f.caf.call(win, id); }, win);
+        win.requestAnimationFrame = f.ourRaf;
+        win.cancelAnimationFrame = f.ourCaf;
+        // As the page's window hands them back, to compare in releaseFrames.
+        f.ourRaf = win.requestAnimationFrame;
+        f.ourCaf = win.cancelAnimationFrame;
+      } catch (e) { return; }
+      frames = f;
+    }
+    clearTimeout(frames.timer);
+    frames.timer = setTimeout(releaseFrames, FRAMES_MS);
+  }
+  function runFrames() {
+    if (!frames) return;
+    // A few rounds: a frame may ask for the next one. Endless loops stop there.
+    for (let round = 0; round < 3 && frames.queue.size; round++) {
+      const list = [...frames.queue];
+      for (const [id, cb] of list) {
+        if (!frames.queue.delete(id)) continue; // cancelled by an earlier one
+        try { cb(performance.now()); } catch (e) { try { window.wrappedJSObject.reportError(e); } catch (e2) { /* ignore */ } }
+      }
+    }
+  }
+  function releaseFrames() {
+    const f = frames, win = window.wrappedJSObject;
+    if (!f) return;
+    frames = null;
+    clearTimeout(f.timer);
+    try {
+      // Only when the page did not put its own there meanwhile.
+      if (win.requestAnimationFrame === f.ourRaf) win.requestAnimationFrame = f.raf;
+      if (win.cancelAnimationFrame === f.ourCaf) win.cancelAnimationFrame = f.caf;
+      for (const cb of f.queue.values()) f.raf.call(win, cb);
+    } catch (e) { /* the page is going away */ }
+  }
+
   let collectTarget = null; // the element that scrolls the list (null: the window)
   function collect({ selector, scroll, format }) {
     unstick();
     if (scroll) {
+      driveFrames();
       let t = collectTarget && collectTarget.isConnected ? collectTarget : null;
       const pos = () => (t ? t.scrollTop : window.scrollY);
       const before = pos();
       const dy = Math.round((t ? t.clientHeight : innerHeight) * 0.85);
+      // The scroll event waits for a repaint too, so a hidden tab gets it from
+      // here; a second one later is harmless.
+      const tell = el => {
+        if (!document.hidden) return;
+        try { (el || document).dispatchEvent(new Event('scroll', { bubbles: !el })); } catch (e) { /* ignore */ }
+        runFrames();
+      };
       if (t) t.scrollBy({ top: dy, behavior: 'instant' }); else window.scrollBy({ top: dy, behavior: 'instant' });
       if (!t && window.scrollY === before) {
         // The window does not scroll: the list has its own scroller.
         t = scrollableAncestor(deepElementFromPoint(innerWidth / 2, innerHeight / 2).el, 'y');
-        if (t) { collectTarget = t; const b = t.scrollTop; t.scrollBy({ top: dy, behavior: 'instant' }); return { moved: Math.round(t.scrollTop - b) }; }
+        if (t) { collectTarget = t; const b = t.scrollTop; t.scrollBy({ top: dy, behavior: 'instant' }); tell(t); return { moved: Math.round(t.scrollTop - b), hidden: document.hidden }; }
       }
-      return { moved: Math.round(pos() - before) };
+      const moved = Math.round(pos() - before);
+      if (moved) tell(t);
+      return { moved, hidden: document.hidden };
     }
+    if (frames) { driveFrames(); runFrames(); }
     let list;
     try { list = deepQueryAll(String(selector || ITEM_SEL), 1500); } catch (e) { throw new Error(`selector is not valid CSS: ${String(selector).slice(0, 80)}`); }
     const vis = list.filter(isVisible).slice(0, 600);
@@ -3050,13 +3166,13 @@
   }
   // Rendered, whatever aria-hidden says (see waitCheck's selector).
   const isRendered = e => (e.checkVisibility ? e.checkVisibility({ visibilityProperty: true }) : e.getClientRects().length > 0);
-  function waitCheck({ text, gone_text, selector }) {
+  function waitCheck({ text, gone_text, selector, name, role }) {
     unstick();
     let els = null;
     if (selector) {
       try { els = document.querySelectorAll(String(selector)); } catch (e) { throw new Error(`selector is not valid CSS: ${selector}`); }
     }
-    const key = JSON.stringify([text, gone_text, selector]);
+    const key = JSON.stringify([text, gone_text, selector, name, role]);
     let s = waitState;
     if (!s || s.key !== key) {
       if (s) s.obs.disconnect();
@@ -3081,6 +3197,13 @@
         else if (String(document.title || '').toLowerCase().includes(needle)) found.push(`text ${q(clean(text, 80))} in the page title`);
         else missing.push('text');
       }
+    }
+    // A control by name, as click finds it. text "Resolve" was met by a note
+    // that said "After sending: resolve…", not by the button (2026-12-23).
+    if (name) {
+      const c = namedControls({ name, role }).hits[0];
+      if (c) found.push(describe(c.el, c.r));
+      else { missing.push('name'); s.roots = innerRoots(); }
     }
     // Where it still is: "Stop" in a Stop button, or inside "Stop Loss" in a
     // table, which never goes (25 waits of 30 s in a row on one page, 2026-12-10).

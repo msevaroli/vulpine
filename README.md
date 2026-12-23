@@ -123,15 +123,15 @@ Claude sees these as `mcp__firefox__<name>`.
 | **Acting** | `click` · `hover` · `type` (key by key, or as a rich paste) · `key` · `scroll` · `drag` · `form_input` · `file_upload` (up to 10 MB) |
 | **Files and data** | `download` (with your logins, into `Downloads\Claude downloads`) · `capture_responses` (keeps the JSON or CSV a page loads) · `javascript_exec` · `history_search` |
 | **Debugging** | `read_console` · `read_network` (Claude's own tabs only) |
-| **Flow** | `wait` (for text, a selector or a URL, not a fixed sleep) · `batch` (up to 30 calls in one) · `for_each` · `recipe` (save and replay step lists) · `request_user` (hand a tab to you for a CAPTCHA, a 2FA code or a payment) |
+| **Flow** | `wait` (for text, a control, a selector or a URL, not a fixed sleep) · `batch` (up to 30 calls in one) · `for_each` · `recipe` (save and replay step lists) · `request_user` (hand a tab to you for a CAPTCHA, a 2FA code or a payment) |
 
 Some behavior worth knowing:
 
 - **Replies say what changed.** After `click`, `type`, `key`, `hover` and `form_input`, the reply lists dialogs, elements that appeared or went away, new console errors, failed requests and URL changes, which often saves a `read_page`.
 - **Works in a background window.** Firefox fires no focus, blur or change events in an inactive window, so apps that save a field on blur would keep the old value. The add-on fires those events itself, in browser order, and finishes CSS transitions that a hidden window never paints.
-- **Iframes and shadow roots.** `read_page`, `find` and `get_page_text` look into cross-origin iframes and closed shadow roots, and refs route actions into the right frame.
+- **Iframes and shadow roots.** `read_page`, `find` and `get_page_text` look into cross-origin iframes and closed shadow roots, and refs route actions into the right frame. Actions by `name` or `selector` try the page first, then its frames, and a file made in the frame Claude acted in is saved like one from the page.
 - **Dialogs never block.** In Claude's tabs, `alert`, `confirm` and `prompt` are answered at once (dismissed by default, or as `dialog` says) and reported in the reply.
-- **Actions wait for a condition.** `click`, `type`, `navigate` and the others take `wait_for: {text | gone_text | selector | url_contains}`, so Claude doesn't need fixed sleeps.
+- **Actions wait for a condition.** `click`, `type`, `navigate` and the others take `wait_for: {text | gone_text | selector | name + role | url_contains | download}`, so Claude doesn't need fixed sleeps. A wait for a download stops early when the page's own request for it failed.
 
 ## Security and privacy
 

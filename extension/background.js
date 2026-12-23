@@ -237,7 +237,7 @@ const netListeners = [
     if (d.tabId < 0 || !claudeTabs.has(d.tabId)) return;
     if ((d.type === 'main_frame' || d.type === 'sub_frame') && noteHookSite(d.tabId, d.url)) syncHooks();
     const log = netLog(d.tabId);
-    const e = { t: Math.round(d.timeStamp), method: d.method, url: redactUrl(d.url), type: d.type === 'xmlhttprequest' ? 'xhr' : d.type, status: null };
+    const e = { t: Math.round(d.timeStamp), method: d.method, url: redactUrl(d.url), type: d.type === 'xmlhttprequest' ? 'xhr' : d.type, status: null, doc: hostOf(d.documentUrl || d.originUrl || '') };
     log.entries.push(e);
     log.pending.set(d.requestId, e);
     while (log.entries.length > NET_MAX) { log.entries.shift(); log.dropped++; }
@@ -277,7 +277,48 @@ const tabActed = new Map();     // tabId -> time of the last command on it that 
 // run-2). A wait for a download after a click still works: the click opened it.
 const FILE_ACTIONS = new Set(['navigate', 'click', 'key', 'type', 'form_input', 'drag', 'javascript_exec', 'download']);
 const blockedFiles = new Map(); // tabId -> [{ href, type }] not saved
+// A wait for a download begun in time after such a command keeps the tab's files
+// asked for until it ends, and one window more (to wait again): an export that
+// took longer than ACT_WINDOW_MS was dropped while Claude waited for it. A wait
+// alone never opens the window: it needs no approval.
+const fileAskedUntil = new Map(); // tabId -> time
+browser.tabs.onRemoved.addListener(id => { fileAskedUntil.delete(id); });
+function fileAskedFor(tabId) {
+  const now = Date.now();
+  return now - (tabActed.get(tabId) || 0) <= actWindowMs || now <= (fileAskedUntil.get(tabId) || 0);
+}
 const unaskedPageFiles = new Set(); // tabs whose page handed over a file on its own
+const lastActStart = new Map(); // tabId -> when the last such command began (for its failed requests)
+browser.tabs.onRemoved.addListener(id => { lastActStart.delete(id); });
+
+// Files handed over inside frames. A trading site's "Download CSV" sat in a frame
+// of another site: hooks.js took the file there and nobody asked for it, so it
+// was lost, 2 of 2 (2026-12-21/22). A frame's file is kept only when the last
+// action ran in that frame, or the frame is of the same origin as the page or
+// as that frame: an ad's frame must not get files saved because Claude clicked
+// something else on the page.
+const actingFrame = new Map();       // tabId -> frame the last action was sent to
+const fileFrames = new Map();        // tabId -> Set(frameId) with files to collect
+const droppedFrameFiles = new Map(); // tabId -> Set(origin), for the next reply
+browser.tabs.onRemoved.addListener(id => { actingFrame.delete(id); fileFrames.delete(id); droppedFrameFiles.delete(id); });
+async function noteFrameFile(tab, frameId, origin) {
+  const real = o => /^https?:/i.test(String(o || ''));
+  const originOf = u => { try { return new URL(u).origin; } catch (e) { return ''; } };
+  const acting = actingFrame.get(tab.id) || 0;
+  let mine = frameId === acting || (real(origin) && origin === originOf(tab.url));
+  if (!mine && acting && real(origin)) {
+    const r = await inFrame(tab, 'frameSite', {}, acting);
+    mine = !!r && r.origin === origin;
+  }
+  if (!mine) {
+    inFrame(tab, 'pageFiles', {}, frameId); // taken out of the frame, not written
+    droppedFrameFiles.set(tab.id, (droppedFrameFiles.get(tab.id) || new Set()).add(real(origin) ? origin : 'no site of its own'));
+    return;
+  }
+  fileFrames.set(tab.id, (fileFrames.get(tab.id) || new Set()).add(frameId));
+  pageFileTabs.add(tab.id);
+  if (!fileAskedFor(tab.id)) unaskedPageFiles.add(tab.id);
+}
 const fileWaiters = new Map();    // tabId -> fn(file), set by loadWaiter
 function onFileHeaders(d) {
   if (d.type !== 'main_frame' || d.method !== 'GET' || !claudeTabs.has(d.tabId) || !(d.statusCode >= 200 && d.statusCode < 300)) return {};
@@ -286,7 +327,7 @@ function onFileHeaders(d) {
   const type = header('content-type').split(';')[0].trim().toLowerCase();
   if (!/^\s*attachment/i.test(disposition) && (!type || SHOWN_TYPES.test(type))) return {};
   const file = { href: d.url, name: dispositionName(disposition), type };
-  if (!fileWaiters.has(d.tabId) && !(Date.now() - (tabActed.get(d.tabId) || 0) <= actWindowMs)) {
+  if (!fileWaiters.has(d.tabId) && !fileAskedFor(d.tabId)) {
     blockedFiles.set(d.tabId, [...(blockedFiles.get(d.tabId) || []), file].slice(-5));
     return { cancel: true };
   }
@@ -397,10 +438,11 @@ browser.tabs.onUpdated.addListener((id, info) => {
 browser.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === 'fcb-hooks') return Promise.resolve({ claude: !!(sender.tab && claudeTabs.has(sender.tab.id)) });
   if (msg && msg.type === 'fcb-file' && sender.tab && claudeTabs.has(sender.tab.id)) {
+    if (sender.frameId) { noteFrameFile(sender.tab, sender.frameId, msg.origin); return undefined; }
     pageFileTabs.add(sender.tab.id);
     // Handed over with no command of Claude's on that tab in the window: the
     // page made it on its own, so it is dropped, not saved (see onFileHeaders).
-    if (!(Date.now() - (tabActed.get(sender.tab.id) || 0) <= actWindowMs)) unaskedPageFiles.add(sender.tab.id);
+    if (!fileAskedFor(sender.tab.id)) unaskedPageFiles.add(sender.tab.id);
   }
   return undefined;
 });
@@ -441,7 +483,7 @@ async function onMessage(msg) {
     // no approval) and refused commands opened it too, so a page Claude only
     // read got its files saved (2026-12-07 security review).
     const opensFiles = params.tabId != null && params.tabId !== '' && FILE_ACTIONS.has(msg.method);
-    if (opensFiles) tabActed.set(Number(params.tabId), Date.now());
+    if (opensFiles) { tabActed.set(Number(params.tabId), Date.now()); lastActStart.set(Number(params.tabId), Date.now()); }
     let result = await fn(params, sessionId);
     if (opensFiles) tabActed.set(Number(params.tabId), Date.now());
     if (typeof result === 'string' && params.tabId != null && blockedFiles.has(Number(params.tabId))) {
@@ -457,6 +499,11 @@ The page itself (no command of yours) tried to download ${list.map(f => `${redac
     }
     // A file the page handed over after an earlier action's reply was sent
     // (click and key save their own): this reply carries it.
+    if (typeof result === 'string' && params.tabId != null && droppedFrameFiles.has(Number(params.tabId))) {
+      const from = [...droppedFrameFiles.get(Number(params.tabId))];
+      droppedFrameFiles.delete(Number(params.tabId));
+      result += `\nAn embedded frame you did not act in (${from.join(', ')}) started a download: dropped, not saved.`;
+    }
     if (typeof result === 'string' && pageFileTabs.size && params.tabId != null && pageFileTabs.has(Number(params.tabId))) {
       result = await lateFiles(Number(params.tabId), result);
     }
@@ -907,14 +954,55 @@ async function frameOrigin(tab, frameId) {
 // cross-origin child frame), repeats the call there with the coordinate
 // translated. Returns the result, the frame that ran it, and that frame's
 // origin in the top viewport when known from forwarding.
+// The one visible cross-origin frame (nested ones too) where method finds a
+// match: { ref, note }, or null when none does. Asked only once the top page has
+// no match: "Type your message" and "Send" of an AI chat in a frame failed by
+// name although find listed them (seen 7 times, 2026-12-21/22).
+async function inFramesToo(tab, method, params) {
+  const kidsOf = async id => ((await inFrame(tab, 'childFrames', {}, id)) || []).filter(f => f.visible).map(f => ({ id: f.frameId, parent: id }));
+  const hits = [];
+  let err = null, seen = 0;
+  // Level by level, each level's frames at once: one that hangs costs its timeout only.
+  for (let level = await kidsOf(0), depth = 1; level.length && depth <= MAX_FRAME_DEPTH && seen < MAX_FRAMES; depth++) {
+    level = level.slice(0, MAX_FRAMES - seen);
+    seen += level.length;
+    level = (await Promise.all(level.map(async f => {
+      noteParent(tab.id, f.id, f.parent);
+      try {
+        const hit = await withTimeout(inPage(tab, method, params, f.id), FRAME_TIMEOUT_MS);
+        hits.push({ ...hit, id: f.id });
+      } catch (e) {
+        // Several matches there, or nth out of range: worth saying if no frame has one.
+        if (/Pass nth|is out of range/.test(e.message || '')) err = err || e;
+      }
+      return kidsOf(f.id);
+    }))).flat();
+  }
+  if (hits.length > 1) throw new Error(`Not on the page itself, but ${hits.length} embedded frames have a match: ${hits.map(h => h.ref).join(', ')}. Use find to tell them apart, then pass the ref.`);
+  if (!hits.length && err) throw err;
+  if (!hits.length) return null;
+  // Which site's frame: an ad's "Close" is not the page's.
+  const site = await inFrame(tab, 'frameSite', {}, hits[0].id);
+  return { ref: hits[0].ref, note: `${hits[0].note || ''}\n(Not on the page itself: this one is in an embedded frame${site && site.host ? ' of ' + site.host : ''}.)` };
+}
+
 // click/hover/type/form_input by { name, role, nth } instead of a ref: the top
-// page (with its same-origin frames) resolves it to a ref first.
+// page (with its same-origin frames) resolves it to a ref first, then the
+// cross-origin frames.
 // Returns a note for the reply ('' mostly): which of several matches was taken.
 async function refByName(tab, p, edit = false) {
   const bySel = p.selector != null && p.selector !== '';
   if (p.ref || p.coordinate) { delete p.selector; return ''; }
   if (bySel) {
-    const r = await inPage(tab, 'bySelector', { selector: p.selector, nth: p.nth, edit }, 0);
+    const q = { selector: p.selector, nth: p.nth, edit };
+    let r;
+    try {
+      r = await inPage(tab, 'bySelector', q, 0);
+    } catch (e) {
+      if (!/^No visible /.test(e.message)) throw e;
+      r = await inFramesToo(tab, 'bySelector', q);
+      if (!r) throw e;
+    }
     p.ref = r.ref;
     delete p.selector;
     return r.note || '';
@@ -930,7 +1018,10 @@ async function refByName(tab, p, edit = false) {
       p.ref = r.ref;
       return r.note || '';
     } catch (e) {
-      if (!/^No visible /.test(e.message) || Date.now() - start > 1000) throw e;
+      if (!/^No visible /.test(e.message)) throw e;
+      const r = await inFramesToo(tab, 'byName', { name: p.name, role: p.role, nth: p.nth });
+      if (r) { p.ref = r.ref; return r.note; }
+      if (Date.now() - start > 1000) throw e;
       await sleep(150);
     }
   }
@@ -970,7 +1061,7 @@ function redirectedTo(tabId, asked, reached) {
   }
   return false;
 }
-browser.tabs.onUpdated.addListener((id, info) => { if (info.status === 'loading') lastActFrame.delete(id); }, { properties: ['status'] });
+browser.tabs.onUpdated.addListener((id, info) => { if (info.status === 'loading') { lastActFrame.delete(id); actingFrame.delete(id); } }, { properties: ['status'] });
 browser.tabs.onRemoved.addListener(id => { lastActFrame.delete(id); });
 
 async function routed(tab, method, params) {
@@ -985,6 +1076,7 @@ async function routed(tab, method, params) {
   for (let hop = 0; hop <= MAX_FRAME_DEPTH; hop++) {
     let res;
     await checkFramePolicy(tab, method, frameId);
+    if (method !== 'hover' && method !== 'scroll') actingFrame.set(tab.id, frameId); // before it runs: its file may come first
     try {
       res = await inPage(tab, method, params, frameId);
     } catch (e) {
@@ -1688,6 +1780,47 @@ async function changeText(tab, rep, started) {
   return out.length ? '\n' + out.join('\n') : '';
 }
 
+// ---------------------------------------------------------------- failed exports
+// A click asked for a file and the site answered 502 after 21 s; the wait ran
+// its 200 s out and never said so (2026-12-21).
+const NET_FAILED = e => (e.error && !/ABORT|TRACKING|BLOCKED/i.test(e.error)) || e.status >= 400;
+const failLine = e => `${e.status || e.error} ${e.method} ${e.url.slice(0, 120)}`;
+// The registrable part of a host, roughly: app.example.com and
+// api.example.com are one site here, example.co.uk stays whole.
+function baseHost(h) {
+  const l = String(h || '').split('.');
+  return /^[\d.]+$/.test(h) || l.length < 3 ? h : l.slice(l[l.length - 1].length === 2 && l[l.length - 2].length <= 3 ? -3 : -2).join('.');
+}
+// fetch/XHR calls the page (or a frame) made to its own site since the last action.
+function ownCalls(tabId) {
+  const log = netLogs.get(tabId), since = lastActStart.get(tabId);
+  if (!log || !since) return { since: 0, list: [] };
+  return { since, list: log.entries.filter(e => e.t >= since - 5 && e.type === 'xhr' && e.method !== 'OPTIONS' && e.doc && baseHost(hostOf(e.url)) === baseHost(e.doc)) };
+}
+const FAIL_NEAR_MS = 3000;  // a request this soon after the action is taken as its own
+const FAIL_GRACE_MS = 5000; // time for the page to try again
+// The failed request that means no file will come, or ''. Careful on purpose:
+// it began right after the action, nothing begun with it is still running, the
+// page did not ask the same address again, and no call of that moment that
+// went through looks more like the export: any at all for a GET (it may be an
+// avatar), and for a POST (it may be telemetry) one that began first or took longer.
+function exportFailure(tabId) {
+  const { since, list } = ownCalls(tabId);
+  const near = list.filter(e => e.t - since <= FAIL_NEAR_MS);
+  if (near.some(e => e.ms == null)) return '';
+  const isGet = e => /^(GET|HEAD)$/i.test(e.method);
+  const fine = near.filter(e => !NET_FAILED(e));
+  const bad = near.filter(e => NET_FAILED(e) && (isGet(e) ? !fine.length : !fine.some(o => !isGet(o) && (o.t < e.t || o.ms > e.ms))));
+  const e = bad[bad.length - 1];
+  if (!e || Date.now() - (e.t + e.ms) < FAIL_GRACE_MS) return '';
+  if (list.some(o => o !== e && o.url === e.url && o.t >= e.t + e.ms)) return '';
+  return failLine(e);
+}
+function failedSinceAct(tabId) {
+  const bad = ownCalls(tabId).list.filter(NET_FAILED);
+  return bad.length ? `; failed requests since the action: ${bad.slice(-3).map(failLine).join('; ')}` : '';
+}
+
 // ---------------------------------------------------------------- trusted (OS) input
 // click/key with trusted: true. The native host's helper (host/input.cs) sends
 // real input with SendInput, so pages see isTrusted=true. The helper finds the
@@ -1933,7 +2066,7 @@ async function collectPages(tab, { selector, pages, limit, format }) {
   const seen = new Map(); // text -> how many rows had it in one look
   const items = [];
   let same = 0;
-  let head = '', chars = 0, moved = 0, screens = 1, end = '', blocks = false, first = true;
+  let head = '', chars = 0, moved = 0, screens = 1, blank = 0, end = '', blocks = false, first = true;
   const netBusy = () => {
     const log = netLogs.get(tab.id);
     return !!(log && log.pending && [...log.pending.values()].some(e => e.type === 'xhr' || e.type === 'fetch'));
@@ -1986,17 +2119,26 @@ async function collectPages(tab, { selector, pages, limit, format }) {
       if (!st || ((st.quietMs == null || st.quietMs >= 250) && !st.busy) || Date.now() - t0 > 2000) break;
       await sleep(100);
     }
+    let added = await read();
+    // Hidden tab: a framework may draw in a later task than the frame that
+    // collect ran for it, so look a little longer.
+    for (const t1 = Date.now(); !added && s.hidden && Date.now() - t1 < 600;) {
+      await sleep(200);
+      added = await read();
+    }
     // Nothing new yet while a request is still out: rows that wait for the server.
-    if (!(await read()) && netBusy()) {
+    if (!added && netBusy()) {
       const t1 = Date.now();
       while (netBusy() && Date.now() - t1 < 2000) await sleep(150);
       await sleep(150);
-      await read();
+      added = await read();
     }
+    if (!added && s.hidden) blank++;
   }
   const body = items.map((t, i) => `[${i + 1}] ${t}`).join('\n\n');
   const what = blocks ? 'text block(s)' : 'item(s)';
   const line = `Collected ${items.length} ${what} over ${screens} screen(s), scrolled ${moved} px${end ? ' (' + end + ')' : ''}; an item seen again after a scroll is listed once${same ? `, and ${same} row(s) with the same text as another row are kept` : ''}. The page stays scrolled there.` +
+    (blank ? ` ${blank} scroll(s) showed nothing new; this tab is in the background, where some pages draw late, so items may be missing: compare with the page's own count.` : '') +
     (blocks ? ' No list markup was found, so the page text was split into blocks; pass selector for the items.' : '');
   return head + line + '\n\n' + (body.length > limit ? body.slice(0, limit) + `\n… (truncated at ${limit} of ${body.length} chars)` : body);
 }
@@ -2635,25 +2777,28 @@ const handlers = {
 
   // The wait tool with a condition. Every condition given must hold: text is
   // visible (top page or a visible cross-origin frame), gone_text is visible
-  // nowhere, selector matches a visible element (top page), the tab's URL
-  // contains url_contains. Polled here, on this page's timers, which Firefox
+  // nowhere, selector matches a visible element (top page), a control with that
+  // name (and role) is visible (page or frame), the tab's URL contains url_contains. Polled here, on this page's timers, which Firefox
   // does not clamp the way it clamps a non-selected tab's (see afterAction).
-  async wait_for({ tabId, text, gone_text, selector, url_contains, download, timeout }) {
+  async wait_for({ tabId, text, gone_text, selector, url_contains, name, role, download, timeout }) {
     const tab = await resolveTab(tabId);
     const str = v => (v == null || v === '' ? '' : String(v));
+    name = str(name).trim(); role = str(role);
     text = str(text); gone_text = str(gone_text); selector = str(selector); url_contains = str(url_contains);
     const want = [
       text && `text ${JSON.stringify(text)}`, gone_text && `gone_text ${JSON.stringify(gone_text)}`,
       selector && `selector ${JSON.stringify(selector)}`, url_contains && `URL containing ${JSON.stringify(url_contains)}`,
+      name && `name ${JSON.stringify(name)}`,
     ].filter(Boolean);
     // download: a file the page hands over after an earlier click (an Export
     // button that fetches its data first). The reply saves and names it.
     const wantFile = download === true || download === 'true';
     if (wantFile) want.push('download');
-    if (!want.length) throw new Error('Pass text, gone_text, selector, url_contains or download (or only seconds, for a plain wait).');
+    if (!want.length) throw new Error('Pass text, gone_text, selector, name, url_contains or download (or only seconds, for a plain wait).');
     const limitMs = Math.min(Math.max(Number(timeout) || 10, 0.1), 300) * 1000;
     const start = Date.now();
-    const onPage = !!(text || gone_text || selector);
+    if (wantFile && fileAskedFor(tab.id)) fileAskedUntil.set(tab.id, start + limitMs + actWindowMs);
+    const onPage = !!(text || gone_text || selector || name);
     const frames = new Set(); // cross-origin frames checked, for waitEnd
     let last = { found: [], missing: want.map(w => w.split(' ')[0]) }, url = tab.url, title = tab.title;
     let goneAt = ''; // where gone_text was last seen, for the timeout message
@@ -2666,7 +2811,7 @@ const handlers = {
       if (wantFile && !pageFileTabs.has(t.id) && !mainFrameFiles.has(t.id)) missing.push('download');
       if (onPage) {
         let top;
-        try { top = await inPage(t, 'waitCheck', { text, gone_text, selector }, 0); } catch (e) {
+        try { top = await inPage(t, 'waitCheck', { text, gone_text, selector, name, role }, 0); } catch (e) {
           if (/selector is not valid/.test(e.message)) throw e;
           // Firefox's error page: no text will ever show on it.
           const failed = t.status === 'complete' && loadErrorText(t);
@@ -2677,14 +2822,17 @@ const handlers = {
         if (top.goneAt) goneAt = top.goneAt;
         let miss = top.missing;
         // Text may sit in a cross-origin frame (a chat widget, an embedded form).
-        if (miss.includes('text') || (gone_text && !miss.includes('gone_text'))) {
+        if (miss.includes('text') || miss.includes('name') || (gone_text && !miss.includes('gone_text'))) {
           const kids = ((await inFrame(t, 'childFrames', {}, 0)) || []).filter(f => f.visible).slice(0, MAX_FRAMES);
           for (const f of kids) {
             noteParent(t.id, f.frameId, 0);
             frames.add(f.frameId);
-            const r = await inFrame(t, 'waitCheck', { text, gone_text }, f.frameId);
+            // Only what is still missing, so what a frame reports is new.
+            const ask = { text: miss.includes('text') ? text : '', gone_text, name: miss.includes('name') ? name : '', role };
+            const r = await inFrame(t, 'waitCheck', ask, f.frameId);
             if (!r) continue;
-            if (miss.includes('text') && !r.missing.includes('text')) { miss = miss.filter(m => m !== 'text'); found.push(...r.found.map(x => x + ' (in a frame)')); }
+            miss = miss.filter(m => !(ask[m] && (m === 'text' || m === 'name') && !r.missing.includes(m)));
+            found.push(...r.found.map(x => x + ' (in a frame)'));
             if (gone_text && r.missing.includes('gone_text') && !miss.includes('gone_text')) { miss = [...miss, 'gone_text']; if (r.goneAt) goneAt = r.goneAt + ' (in a frame)'; }
           }
         }
@@ -2703,8 +2851,12 @@ const handlers = {
             if (url_contains) parts.push(`URL ${url}`);
             const said = `Waited ${Date.now() - start} ms${parts.length ? ': ' + parts.join('; ') : ''}.`;
             // Saved by the MCP server from this reply (see withPageFiles).
+            if (wantFile) fileAskedUntil.delete(tab.id); // it came: the next one needs its own action
             return wantFile ? withPageFiles(await browser.tabs.get(tab.id), said) : said;
           }
+          // The request the click made for its file failed: no file will come.
+          const dead = wantFile && r.missing.includes('download') ? exportFailure(tab.id) : '';
+          if (dead) throw new Error(`Stopped after ${((Date.now() - start) / 1000).toFixed(1)} s of ${limitMs / 1000} s: no file, and the page's own request failed (${dead}). If the page still builds the file, wait again with wait {download: true}. Page now: ${title} | ${url}`);
         }
         const left = limitMs - (Date.now() - start);
         if (left <= 0) break;
@@ -2714,7 +2866,7 @@ const handlers = {
       try { await inFrame(tab, 'waitEnd', {}, 0); } catch (e) { /* gone */ }
       for (const f of frames) inFrame(tab, 'waitEnd', {}, f);
     }
-    const names = { text: `text ${JSON.stringify(text)} not visible`, gone_text: `${JSON.stringify(gone_text)} still visible${goneAt ? ' ' + goneAt : ''}`, selector: `no visible element matches ${JSON.stringify(selector)}`, url_contains: `URL does not contain ${JSON.stringify(url_contains)}`, download: 'the page handed over no file' };
+    const names = { text: `text ${JSON.stringify(text)} not visible`, gone_text: `${JSON.stringify(gone_text)} still visible${goneAt ? ' ' + goneAt : ''}`, selector: `no visible element matches ${JSON.stringify(selector)}`, url_contains: `URL does not contain ${JSON.stringify(url_contains)}`, download: 'the page handed over no file' + failedSinceAct(tab.id), name: `no visible ${role || 'control'} named ${JSON.stringify(name)}` };
     throw new Error(`Timed out after ${limitMs / 1000} s: ${last.missing.map(m => names[m] || m).join('; ')}. Page now: ${title} | ${url}`);
   },
 
