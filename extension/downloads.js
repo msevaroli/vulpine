@@ -220,12 +220,14 @@ async function guardedFetch(tabUrl, href, cookies) {
   }
 }
 
-async function linkFetch(tab, href) {
+// frame: the cross-origin frame that chose the link ({ id, origin }): fetched as
+// that frame, whose own site's logins it may use, never the tab's.
+async function linkFetch(tab, href, frame = null) {
   if (!/^https?:/i.test(href)) throw new Error('only http(s) links are fetched');
-  const tabUrl = tab.url || '';
+  const tabUrl = frame ? frame.origin : tab.url || '';
   if (cookieHop(tabUrl, href)) return guardedFetch(tabUrl, href, true);
   try {
-    const r = await inPage(tab, 'pageOwnFetch', { url: href, maxBytes: DL_MAX_BYTES }, 0);
+    const r = await inPage(tab, 'pageOwnFetch', { url: href, maxBytes: DL_MAX_BYTES }, frame ? frame.id : 0);
     if (r && r.status < 400) return r;
   } catch (e) {
     if (/limit/.test(String(e && e.message))) throw e;
@@ -246,6 +248,20 @@ async function takePageFiles(tab) {
   mainFrameFiles.delete(tab.id);
   let list = [];
   try { list = (await inPage(tab, 'pageFiles', {}, 0)) || []; } catch (e) { list = []; }
+  // The frame the last action ran in, and frames that said they have one (see
+  // noteFrameFile in background.js).
+  const inFrames = new Set(fileFrames.get(tab.id) || []);
+  if (actingFrame.get(tab.id)) inFrames.add(actingFrame.get(tab.id));
+  fileFrames.delete(tab.id);
+  const refused = [];
+  let top = '';
+  try { top = new URL(tab.url).origin; } catch (e) { /* none */ }
+  for (const id of inFrames) {
+    for (const f of (await inFrame(tab, 'pageFiles', {}, id)) || []) {
+      if (f.host && readOnlyEntry(f.host)) { refused.push(`\nThe download of ${f.name || urlName(f.href) || 'a file'} in a frame of ${f.host} was not saved: that site is on the user's read-only list.`); continue; }
+      list.push(f.origin === top ? f : { ...f, frame: { id, origin: f.origin } });
+    }
+  }
   let dropped = '';
   if (unaskedPageFiles.has(tab.id)) {
     // Made by the page with no command of Claude's (a drive-by download):
@@ -257,7 +273,7 @@ async function takePageFiles(tab) {
   }
   list = [...loads, ...list];
   const files = [];
-  const lines = [];
+  const lines = refused;
   for (const f of list) {
     const label = f.name || urlName(f.href) || 'a file';
     try {
@@ -272,7 +288,7 @@ async function takePageFiles(tab) {
         // browser had already sent that request with the user's cookies.
         res = await dlFetch(f.href);
       } else if (f.href) {
-        res = await linkFetch(tab, f.href);
+        res = await linkFetch(tab, f.href, f.frame);
       } else {
         lines.push(`\nThe page started a download of ${label}, but it could not be read (${f.error || 'unknown'}).`);
         continue;
@@ -311,7 +327,7 @@ async function withPageFiles(tab, text, busy = false) {
       const log = netLogs.get(tab.id);
       if (Date.now() - started > BUSY_IDLE_MS && !(log && log.pending && log.pending.size)) break;
       let s = null;
-      try { s = await inPage(tab, 'busyState', {}, 0); } catch (e) { break; }
+      try { s = await inPage(tab, 'busyState', {}, actingFrame.get(tab.id) || 0); } catch (e) { break; }
       if (!s || s.files || !s.busy) break;
       waited = true;
       await sleep(100);

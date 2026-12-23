@@ -299,9 +299,9 @@
     if (H.files.length > 10) H.files.shift();
     // A file made after the action's reply (built from a slow fetch): the
     // next command on this tab saves it, whatever that command is.
-    if (window === window.top) {
-      try { browser.runtime.sendMessage({ type: 'fcb-file' }).catch(() => {}); } catch (e) { /* ignore */ }
-    }
+    // From a frame too: background.js keeps a frame's file only when Claude
+    // acted in that frame, or it is of the page's own site (noteFrameFile).
+    try { browser.runtime.sendMessage({ type: 'fcb-file', origin: String(window.origin || '') }).catch(() => {}); } catch (e) { /* ignore */ }
     if (/^(blob|data):/i.test(href)) {
       entry.pending = (async () => {
         try {

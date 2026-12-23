@@ -15,7 +15,7 @@ exports.init = ctx => { ({ callBridge, logLocal, VERSION, shared } = ctx); };
 
 // One line per release for sessions that get this version by a reload: what
 // their tool list now has that it may not have had when they started.
-exports.WHATS_NEW = '0.1.45: tabs_close and navigate also wait for a POST started a moment before (a tab opened, a Send started and the tab closed in one batch); a form_input value that only partly fits several options ("Conta…") is refused with the candidates instead of picking the first; a recipe run refused for a missing tabId says to pass tabId, not that the page changed. 0.1.44 (from a review of real use): recipe {action: "run"} takes tabId and its saved steps keep no tab id, so a recipe never acts on the user\'s active tab (a run with no tab is refused); batch takes tabId, and steps without one run on the tab of the step before them (a tabs_create step\'s new tab too); navigate and tabs_close first wait up to 5 s for a POST the page still has running (a Send would be cut off) and say so; wait and wait_for take timeout up to 300 s (one long wait for a report or AI job, not many 30 s ones); a gone_text timeout says which element still holds the text and when it is part of a longer word ("Stop" inside "Stop Loss"); wait_for after a load stops after 5 s when the site redirected the tab elsewhere; form_input, wait text and read_page query treat a no-break space as a space ("US$ 10.000,00"), and a form_input value ending in "…" matches as a prefix; key takes text for keys and request_user takes message for reason. 0.1.43 (security fixes): a page\'s download link is checked at every redirect: the login goes only to the tab\'s own host and its subdomains (never to a read-only host), and the add-on no longer reads a local or private-network address the page is not on; a wait with a condition no longer lets a page save a file it makes later; a click adopts only tabs it opened (not a tab the user opens elsewhere meanwhile); the activity log keeps rich text, uploaded bytes and URL passwords out. 0.1.42: a download link on the page\'s own site that redirects to another host of that site (GitHub archive zips) keeps the login again; captured bodies of vendor types (+html, +json, +xml) keep that extension; save_to descriptions say it must be on a local drive. 0.1.41 (security fixes): an absolute save_to (screenshot, javascript_exec, capture_responses, download) must be on a local drive, not a network share; a download link the page itself points at another site is fetched as the page could (no cookies of that site), so a logged-in export on another domain may now need the download tool with its url; more script and macro file types are refused; key sequences and poll runs stop if the page moves the tab to a read-only site; read-only entries also match trailing-dot, Unicode and IPv6 hosts; captured bodies named like programs are saved as .bin. 0.1.40: type into Slate right after its caret moved (fresh load, hidden tab) goes where the caret is, not to the start; click then type in an editor inside a same-origin frame (the TipTap demo) lands on the clicked line, not one below; a clickable element with only an icon (the fxreplay play button) is named from it, so find and read_page list it; a flat one-colour screenshot is taken once more and the reply says when it stays flat. 0.1.36-0.1.39: navigate and tabs_create with wait_for {text | gone_text | selector | url_contains} skip the generic render wait (up to 4 s) and wait only for that condition, so pass wait_for when you know what the page should show; idle progress bars no longer count as loading; click then type with no target works in editors inside shadow roots and cross-origin frames; a navigate that another page took over is loaded again (the note says so); a paste that loses formatting says which; icon-only buttons have names from their tooltip or icon. Up to 0.1.35: a click inside a rich editor puts the caret there; for_each returns per item only the last step reply. From 0.1.34: read ("text", "outline" or a selector) on navigate, tabs_create, click, type, key and form_input; read_pages {urls}; recipe (list them before a task you may have done before); extract; for_each; batch steps take if, unless and until; tabs_create/navigate {light: true}. Earlier versions: actions and reads take wait_for {text | gone_text | selector | url_contains | download}; type takes paste, html and clear; javascript_exec takes save_to and poll; get_page_text takes scroll_pages; click, hover, type and form_input take a CSS selector.';
+exports.WHATS_NEW = '0.1.50: get_page_text and read_pages take format: "markdown" (headings, links with their URLs, lists, tables, code; secrets in links show as REDACTED, so click such a link); click, type, hover and form_input by name or selector also find controls inside cross-origin frames, and the reply says which site the frame is of; a file made in the frame you acted in is saved like one from the page; wait and wait_for take name (+ role): a control to appear, which the same word in a message does not meet; wait_for {download} stops early when the page\'s own request for the file failed, and names it; scroll_pages gets the rows of virtualized lists in a background tab, and says when some may be missing. 0.1.45: tabs_close and navigate also wait for a POST started a moment before (a tab opened, a Send started and the tab closed in one batch); a form_input value that only partly fits several options ("Conta…") is refused with the candidates instead of picking the first; a recipe run refused for a missing tabId says to pass tabId, not that the page changed. 0.1.44 (from a review of real use): recipe {action: "run"} takes tabId and its saved steps keep no tab id, so a recipe never acts on the user\'s active tab (a run with no tab is refused); batch takes tabId, and steps without one run on the tab of the step before them (a tabs_create step\'s new tab too); navigate and tabs_close first wait up to 5 s for a POST the page still has running (a Send would be cut off) and say so; wait and wait_for take timeout up to 300 s (one long wait for a report or AI job, not many 30 s ones); a gone_text timeout says which element still holds the text and when it is part of a longer word ("Stop" inside "Stop Loss"); wait_for after a load stops after 5 s when the site redirected the tab elsewhere; form_input, wait text and read_page query treat a no-break space as a space ("US$ 10.000,00"), and a form_input value ending in "…" matches as a prefix; key takes text for keys and request_user takes message for reason. 0.1.43 (security fixes): a page\'s download link is checked at every redirect: the login goes only to the tab\'s own host and its subdomains (never to a read-only host), and the add-on no longer reads a local or private-network address the page is not on; a wait with a condition no longer lets a page save a file it makes later; a click adopts only tabs it opened (not a tab the user opens elsewhere meanwhile); the activity log keeps rich text, uploaded bytes and URL passwords out. 0.1.42: a download link on the page\'s own site that redirects to another host of that site (GitHub archive zips) keeps the login again; captured bodies of vendor types (+html, +json, +xml) keep that extension; save_to descriptions say it must be on a local drive. 0.1.41 (security fixes): an absolute save_to (screenshot, javascript_exec, capture_responses, download) must be on a local drive, not a network share; a download link the page itself points at another site is fetched as the page could (no cookies of that site), so a logged-in export on another domain may now need the download tool with its url; more script and macro file types are refused; key sequences and poll runs stop if the page moves the tab to a read-only site; read-only entries also match trailing-dot, Unicode and IPv6 hosts; captured bodies named like programs are saved as .bin. 0.1.40: type into Slate right after its caret moved (fresh load, hidden tab) goes where the caret is, not to the start; click then type in an editor inside a same-origin frame (the TipTap demo) lands on the clicked line, not one below; a clickable element with only an icon (the fxreplay play button) is named from it, so find and read_page list it; a flat one-colour screenshot is taken once more and the reply says when it stays flat. 0.1.36-0.1.39: navigate and tabs_create with wait_for {text | gone_text | selector | url_contains} skip the generic render wait (up to 4 s) and wait only for that condition, so pass wait_for when you know what the page should show; idle progress bars no longer count as loading; click then type with no target works in editors inside shadow roots and cross-origin frames; a navigate that another page took over is loaded again (the note says so); a paste that loses formatting says which; icon-only buttons have names from their tooltip or icon. Up to 0.1.35: a click inside a rich editor puts the caret there; for_each returns per item only the last step reply. From 0.1.34: read ("text", "outline" or a selector) on navigate, tabs_create, click, type, key and form_input; read_pages {urls}; recipe (list them before a task you may have done before); extract; for_each; batch steps take if, unless and until; tabs_create/navigate {light: true}. Earlier versions: actions and reads take wait_for {text | gone_text | selector | url_contains | download}; type takes paste, html and clear; javascript_exec takes save_to and poll; get_page_text takes scroll_pages; click, hover, type and form_input take a CSS selector.';
 
 // ---------------------------------------------------------------- tools
 
@@ -23,7 +23,7 @@ exports.WHATS_NEW = '0.1.45: tabs_close and navigate also wait for a POST starte
 // is paid for in each tool that uses them.
 const tabId = { type: 'number', description: 'Your tab (from tabs_create). Omitted: the user\'s active tab. Never guess an id: it may be one of the user\'s own tabs.' };
 const ref = { type: 'string', description: '"ref_12" (or "ref_f1_12" in a cross-origin frame) from read_page or find.' };
-const format = { type: 'string', enum: ['text', 'markdown'], description: '"text" (default): what the page says, the shortest; for checking state, finding a fact, app screens and inboxes. "markdown": headings, links with their URLs, lists, tables and code; for docs and articles, comparing tables, copying code, saving a page as notes, or when you will follow or cite links. Longer on link-heavy pages.' };
+const format = { type: 'string', enum: ['text', 'markdown'], description: '"text" (default): what the page says, the shortest; for checking state, finding a fact, app screens and inboxes. "markdown": headings, links with their URLs (tracking parameters removed, secrets shown as REDACTED: click such a link instead), lists, tables and code; for docs and articles, comparing tables, copying code, saving a page as notes, or when you will follow or cite links. Longer on link-heavy pages.' };
 const coordinate = { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2, description: '[x, y] viewport CSS px (screenshot pixels at scale 1); reaches into iframes.' };
 
 const TOOLS = [
@@ -324,6 +324,8 @@ const TOOLS = [
         text: { type: 'string', description: 'Visible text to wait for (case-insensitive).' },
         gone_text: { type: 'string', description: 'Visible text to wait to disappear.' },
         selector: { type: 'string', description: 'CSS selector that must match a visible element (top page).' },
+        name: { type: 'string', description: 'A visible control (button, link, field) with this accessible name, as click finds it; also inside frames. Use it for a button to appear: text also matches the same word in a message.' },
+        role: { type: 'string', description: 'With name: only this role, e.g. "button".' },
         url_contains: { type: 'string', description: 'Part of the URL to wait for, e.g. after a redirect.' },
         download: { type: 'boolean', description: 'Wait for the file the page is building after a click (an Export button that fetches data first); the reply saves it and has the Download line.' },
         timeout: { type: 'number', description: 'Seconds before failing, default 10, max 300 (a report or AI job that takes minutes: one long wait, not many short ones).' },
@@ -398,7 +400,7 @@ const TRUSTED_DESC = 'Real OS mouse/keyboard input instead of synthetic events, 
 const DIALOG_DESC = 'Answer for a confirm()/prompt() this action opens: "accept", "dismiss" (default) or the prompt text. Dialogs never block; each is reported.';
 // name/role/nth: target a control by its accessible name instead of a ref
 // (no find needed first, e.g. inside a batch). Added to click, hover, type, form_input.
-const NAME_DESC = 'Instead of ref: the visible control with this accessible name (exact, else containing it; case-insensitive), as read_page/find show it. Top page and same-origin frames.';
+const NAME_DESC = 'Instead of ref: the visible control with this accessible name (exact, else containing it; case-insensitive), as read_page/find show it. The page first, then its embedded frames.';
 for (const t of TOOLS) {
   if (['click', 'hover', 'type', 'form_input', 'drag', 'download'].includes(t.name)) {
     Object.assign(t.inputSchema.properties, {
@@ -412,13 +414,13 @@ for (const t of TOOLS) {
   }
 }
 // wait_for: a condition wait after the action, in the same call (see callTool).
-const WAIT_FOR_DESC = 'After the action, wait on the same tab until this holds, as the wait tool does: {text, gone_text, selector, url_contains, download, timeout}, e.g. {"text": "Saved"}, {"gone_text": "Loading"} or, on a click that exports a file, {"download": true}. The reply adds what was found; a timeout makes the call an error (a batch stops there). Use it instead of a fixed wait after the action. On navigate and tabs_create it replaces the general wait for the page to finish drawing (up to 4 s), so a page you know is faster with it.';
+const WAIT_FOR_DESC = 'After the action, wait on the same tab until this holds, as the wait tool does: {text, gone_text, selector, name, role, url_contains, download, timeout}, e.g. {"text": "Saved"}, {"gone_text": "Loading"}, {"name": "Reopen", "role": "button"} or, on a click that exports a file, {"download": true}. The reply adds what was found; a timeout makes the call an error (a batch stops there). Use it instead of a fixed wait after the action. On navigate and tabs_create it replaces the general wait for the page to finish drawing (up to 4 s), so a page you know is faster with it.';
 for (const t of TOOLS) {
   if (['click', 'key', 'type', 'form_input', 'navigate', 'tabs_create'].includes(t.name)) {
     t.inputSchema.properties.wait_for = { type: 'object', description: WAIT_FOR_DESC };
   }
   if (['screenshot', 'find', 'get_page_text', 'read_page'].includes(t.name)) {
-    t.inputSchema.properties.wait_for = { type: 'object', description: 'Wait until this holds before reading, as the wait tool does: {text, gone_text, selector, url_contains, timeout} (seconds). Replaces a wait step before the read; a timeout is an error and nothing is read.' };
+    t.inputSchema.properties.wait_for = { type: 'object', description: 'Wait until this holds before reading, as the wait tool does: {text, gone_text, selector, name, role, url_contains, timeout} (seconds). Replaces a wait step before the read; a timeout is an error and nothing is read.' };
   }
   if (t.name === 'type') {
     Object.assign(t.inputSchema.properties, {
@@ -892,7 +894,8 @@ const WAIT_FOR_TOOLS = new Set(['click', 'key', 'type', 'form_input', 'navigate'
 // most common pairs were wait → screenshot (94), wait → find (49) and
 // wait → get_page_text, and one session already tried find {wait_for}.
 const READ_WAIT_TOOLS = new Set(['screenshot', 'find', 'get_page_text', 'read_page']);
-const WAIT_CONDITIONS = ['text', 'gone_text', 'selector', 'url_contains', 'download'];
+const PAGE_CONDITIONS = ['text', 'gone_text', 'selector', 'name', 'url_contains'];
+const WAIT_CONDITIONS = [...PAGE_CONDITIONS, 'download'];
 // Seconds-valued timeouts: a value this large was meant as milliseconds (a real
 // session passed wait_for {timeout: 8000}).
 const MS_GUESS = 1000;
@@ -948,16 +951,16 @@ async function callTool(name, args) {
     if (secs != null && Number.isFinite(Number(secs))) {
       fixed = Number(secs);
       cond = null;
-      notes.push('wait_for {seconds} is a fixed wait; a condition (text, gone_text, selector, url_contains, download) returns as soon as the page is ready.');
+      notes.push('wait_for {seconds} is a fixed wait; a condition (text, gone_text, selector, name, url_contains, download) returns as soon as the page is ready.');
     }
   }
   if (cond != null) {
     if (typeof cond !== 'object' || Array.isArray(cond)) throw new Error('wait_for must be an object, e.g. {"text": "Saved"}.');
     if (cond.timeout != null) cond = { ...cond, timeout: secondsOf(cond.timeout, notes, 'wait_for timeout') };
-    const bad = Object.keys(cond).filter(k => !WAIT_CONDITIONS.includes(k) && k !== 'timeout');
+    const bad = Object.keys(cond).filter(k => !WAIT_CONDITIONS.includes(k) && k !== 'timeout' && k !== 'role');
     if (bad.length) {
       const guess = [...WAIT_CONDITIONS, 'timeout'].map(p => [p, editDistance(bad[0].toLowerCase(), p)]).filter(([p, n]) => n <= 2 || p.includes(bad[0])).sort((a, b) => a[1] - b[1])[0];
-      throw new Error(`wait_for has no "${bad[0]}"${guess ? ` (did you mean "${guess[0]}"?)` : ''}; it takes ${WAIT_CONDITIONS.join(', ')} and timeout.`);
+      throw new Error(`wait_for has no "${bad[0]}"${guess ? ` (did you mean "${guess[0]}"?)` : ''}; it takes ${WAIT_CONDITIONS.join(', ')}, role (with name) and timeout.`);
     }
     if (!WAIT_CONDITIONS.some(k => cond[k] != null && cond[k] !== '')) {
       throw new Error(`wait_for needs a condition: ${WAIT_CONDITIONS.join(', ')}. A timeout alone waits for nothing: ${name} already waits for the page to load or settle, so leave wait_for out, or use {"seconds": N} for a fixed wait.`);
@@ -983,7 +986,7 @@ async function callTool(name, args) {
   // admin dashboard the render wait hit its cap and the condition ran after it, 6-7 s
   // per page open (0.1.35 live check). A download or a fixed wait keeps it.
   const ownWait = (name === 'navigate' || name === 'tabs_create') && cond != null && fixed == null &&
-    ['text', 'gone_text', 'selector', 'url_contains'].some(k => cond[k] != null && cond[k] !== '');
+    PAGE_CONDITIONS.some(k => cond[k] != null && cond[k] !== '');
   const res = name === 'type' && (rest.newline != null || rest.submit != null) ? await typeLines(rest)
     : await callToolInner(name, rest, ownWait ? { render_wait: false } : null);
   if (cond == null) return withNotes(res);
@@ -1006,7 +1009,7 @@ async function callTool(name, args) {
   if ((cond.download === true || cond.download === 'true') &&
       res.content.some(c => c.type === 'text' && /^(Download(ed)?:|The page's download of .* failed)/m.test(String(c.text)))) {
     const { download, ...others } = cond;
-    if (!['text', 'gone_text', 'selector', 'url_contains'].some(k => others[k] != null && others[k] !== '')) return withNotes(res);
+    if (!PAGE_CONDITIONS.some(k => others[k] != null && others[k] !== '')) return withNotes(res);
     waitCond = others;
   }
   try {
@@ -1043,6 +1046,11 @@ async function callTool(name, args) {
     // "No visible change … retry" line would invite a second export.
     if ((cond.download === true || cond.download === 'true') && w.content.some(c => /^Download(ed)?\b/m.test(String(c.text)))) {
       parts = parts.map(c => (c.type === 'text' ? { ...c, text: c.text.replace(/\nNo visible change: [^\n]*/, '') } : c));
+    } else if (fixed == null) {
+      // What the wait asked for is there, so "did not react … retry" beside it
+      // was wrong 12 of 12 times (2026-12-23). It may have been there before
+      // the click, though, so the line is toned down, not dropped.
+      parts = parts.map(c => (c.type === 'text' ? { ...c, text: c.text.replace(/\nNo visible change: [^\n]*/, '\n(No change was seen right after the click, but what wait_for asked for is there; if it was already there before, check that the click worked.)') } : c));
     }
     return withNotes({ content: [...parts, { type: 'text', text: '\nThen: ' + w.content.map(c => c.text).join('\n') }] });
   } catch (e) {
@@ -1125,7 +1133,7 @@ async function callToolInner(name, args, internal = null) {
     logLocal(String(name).slice(0, 60), given, t0, e.message);
     throw e;
   }
-  if (name === 'wait' && (['text', 'gone_text', 'selector', 'url_contains'].some(k => args[k] != null && args[k] !== '') || args.download === true)) {
+  if (name === 'wait' && (PAGE_CONDITIONS.some(k => args[k] != null && args[k] !== '') || args.download === true)) {
     name = 'wait_for';
   } else if (name === 'wait') {
     const s = Math.min(Math.max(Number(args.seconds) || 1, 0), 30);
